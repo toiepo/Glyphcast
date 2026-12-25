@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="EnemyData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/enemy_data.gd" id="1_enemy"]
+
+[resource]
+script = ExtResource("1_enemy")
+id = &"archlich_malakor"
+display_name = "Archlich Malakor"
+archetype = 6
+box_size = Vector2(32, 44)
+body_color = Color(0.24, 0.85, 0.92, 1)
+accent_color = Color(1, 0.82, 0.3, 1)
+max_hp = 1250.0
+move_speed = 28.0
+contact_damage = 28.0
+gold_reward = 450
+has_front_shield = false
+is_boss = true

@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="EnemyData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/enemy_data.gd" id="1_enemy"]
+
+[resource]
+script = ExtResource("1_enemy")
+id = &"blight_bomber"
+display_name = "Cảm Tử"
+archetype = 3
+box_size = Vector2(14, 14)
+body_color = Color(0.478, 0.247, 0.627, 1)
+accent_color = Color(1, 0.533, 0.149, 1)
+max_hp = 38.0
+move_speed = 64.0
+contact_damage = 35.0
+gold_reward = 8
+has_front_shield = false
+is_boss = false

@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="HeroData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/hero_data.gd" id="1_hero"]
+
+[resource]
+script = ExtResource("1_hero")
+id = &"frost_stalker"
+display_name = "Kẻ Gác Bắc"
+role_title = "Sát Thủ Băng"
+lore_line = "Sống sót cuối cùng của Cổng Bắc, truy sát kẻ đóng băng quê hương."
+body_color = Color(0.45, 0.75, 1, 1)
+trim_color = Color(0.86, 0.96, 1, 1)
+base_hp = 85.0
+base_speed = 96.0
+base_auto_dmg = 9.5
+base_auto_rate = 2.0
+base_mana_regen = 3.6
+default_loadout = PackedStringArray("frost_nova", "glacial_shuriken", "shadow_blink", "blizzard_flurry")

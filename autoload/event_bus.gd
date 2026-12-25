@@ -1,0 +1,15 @@
+extends Node
+
+signal skill_cast_requested(skill: SkillData)
+signal skill_cooldown_started(skill_id: StringName, duration: float)
+signal reaction_triggered(reaction_id: StringName, world_pos: Vector2)
+signal glyph_charges_changed(current: int, max_count: int)
+signal overcharge_changed(active: bool)
+signal story_line_requested(speaker: String, text: String, color: Color, pause_game: bool)
+signal player_stats_changed(hp: float, max_hp: float, mana: float, max_mana: float)
+signal gold_changed(total_gold: int)
+signal wave_progressed(wave_idx: int, total_waves: int, is_endless: bool)
+signal boss_hp_changed(boss_name: String, hp: float, max_hp: float, visible: bool)
+signal perk_selection_requested(choices: Array)
+signal perk_selected(perk: PerkData)
+signal loadout_preset_changed(preset_name: String)

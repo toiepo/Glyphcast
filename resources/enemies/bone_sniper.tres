@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="EnemyData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/enemy_data.gd" id="1_enemy"]
+
+[resource]
+script = ExtResource("1_enemy")
+id = &"bone_sniper"
+display_name = "Xạ Thủ"
+archetype = 2
+box_size = Vector2(14, 14)
+body_color = Color(0.898, 0.863, 0.773, 1)
+accent_color = Color(1, 0.231, 0.361, 1)
+max_hp = 45.0
+move_speed = 26.0
+contact_damage = 24.0
+gold_reward = 9
+has_front_shield = false
+is_boss = false

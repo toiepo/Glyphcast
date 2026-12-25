@@ -1,0 +1,159 @@
+class_name WaveSpawner
+extends Node
+
+signal wave_cleared(wave_idx: int)
+signal campaign_cleared(stage_idx: int, gold_reward: int)
+signal perk_milestone_reached
+
+var enemies_parent: Node2D = null
+var projectiles_parent: Node2D = null
+var vfx_parent: Node2D = null
+var arena_bounds: Rect2 = Rect2(10, 32, 460, 228)
+
+var stage_data: StageData = null
+var current_wave: int = 0
+var is_endless: bool = false
+var _enemy_db: Dictionary = {}
+var _active_count: int = 0
+var _spawning: bool = false
+var _paused_for_flow: bool = false
+var _spawn_run_id: int = 0
+
+
+func _ready() -> void:
+	_enemy_db[&"goblin"] = load("res://resources/enemies/goblin_swarmer.tres")
+	_enemy_db[&"shielder"] = load("res://resources/enemies/ironbound_shielder.tres")
+	_enemy_db[&"sniper"] = load("res://resources/enemies/bone_sniper.tres")
+	_enemy_db[&"bomber"] = load("res://resources/enemies/blight_bomber.tres")
+	_enemy_db[&"hex_weaver"] = load("res://resources/enemies/hex_weaver.tres")
+	_enemy_db[&"boss_warden"] = load("res://resources/enemies/iron_warden.tres")
+	_enemy_db[&"boss_archlich"] = load("res://resources/enemies/archlich_malakor.tres")
+
+
+func start_stage(p_stage_idx: int, endless_mode: bool = false) -> void:
+	clear_all_enemies()
+	is_endless = endless_mode
+	stage_data = StageLibrary.get_stage(p_stage_idx)
+	current_wave = 0
+	_paused_for_flow = false
+	next_wave()
+
+
+func clear_all_enemies() -> void:
+	_spawn_run_id += 1
+	_spawning = false
+	_active_count = 0
+	if enemies_parent != null:
+		for child in enemies_parent.get_children():
+			child.queue_free()
+	EventBus.boss_hp_changed.emit("", 0.0, 1.0, false)
+
+
+func resume_next_wave() -> void:
+	_paused_for_flow = false
+	next_wave()
+
+
+func get_total_waves() -> int:
+	if is_endless or stage_data == null:
+		return 0
+	return stage_data.wave_queues.size()
+
+
+func next_wave() -> void:
+	current_wave += 1
+	if is_endless:
+		GameState.record_endless_wave(current_wave)
+	EventBus.wave_progressed.emit(current_wave, get_total_waves(), is_endless)
+	var hp_mult: float = (1.0 + 0.18 * float(maxi(0, current_wave - 1))) if is_endless else stage_data.hp_multiplier
+	var queue: PackedStringArray = _build_wave_queue(current_wave)
+	_spawn_sequence(queue, hp_mult)
+
+
+func _build_wave_queue(wave_idx: int) -> PackedStringArray:
+	if is_endless:
+		var q := PackedStringArray()
+		for _i in range(4 + mini(wave_idx, 10)):
+			q.append("goblin")
+		q.append("shielder")
+		q.append("sniper")
+		if wave_idx % 2 == 0:
+			q.append("bomber")
+		if wave_idx % 3 == 0:
+			q.append("hex_weaver")
+		if wave_idx % 10 == 0:
+			q.append("boss_archlich")
+		elif wave_idx % 5 == 0:
+			q.append("boss_warden")
+		return q
+
+	var wi: int = wave_idx - 1
+	if stage_data != null and wi >= 0 and wi < stage_data.wave_queues.size():
+		return stage_data.wave_queues[wi] as PackedStringArray
+	return PackedStringArray(["goblin", "goblin"])
+
+
+func _spawn_sequence(queue: PackedStringArray, hp_mult: float) -> void:
+	var run_id: int = _spawn_run_id
+	_spawning = true
+	for id_str in queue:
+		if not is_inside_tree() or run_id != _spawn_run_id:
+			return
+		_spawn_enemy(StringName(id_str), hp_mult)
+		await get_tree().create_timer(0.45).timeout
+		if not is_inside_tree() or run_id != _spawn_run_id:
+			return
+	_spawning = false
+	_check_wave_done()
+
+
+func _spawn_enemy(id: StringName, hp_mult: float) -> void:
+	if not _enemy_db.has(id) or enemies_parent == null:
+		return
+	var data := _enemy_db[id] as EnemyData
+	var enemy: EnemyBase
+	match data.archetype:
+		EnemyData.Archetype.BOSS_WARDEN: enemy = BossWarden.new()
+		EnemyData.Archetype.BOSS_ARCHLICH: enemy = BossArchlich.new()
+		EnemyData.Archetype.HEX_WEAVER: enemy = EnemyHexWeaver.new()
+		_: enemy = EnemyBase.new()
+	enemy.arena_bounds = arena_bounds
+	var x: float
+	var y: float
+	if data.is_boss:
+		x = arena_bounds.end.x - 62.0
+		y = arena_bounds.get_center().y
+	else:
+		x = randf_range(arena_bounds.end.x - 84.0, arena_bounds.end.x - 18.0)
+		y = randf_range(arena_bounds.position.y + 22.0, arena_bounds.end.y - 22.0)
+	enemy.setup(data, hp_mult, Vector2(x, y), projectiles_parent, vfx_parent)
+	enemy.enemy_died.connect(_on_enemy_died)
+	enemies_parent.add_child(enemy)
+	_active_count += 1
+
+
+func _on_enemy_died(_enemy: EnemyBase) -> void:
+	_active_count = maxi(0, _active_count - 1)
+	_check_wave_done()
+
+
+func _check_wave_done() -> void:
+	if _spawning or _active_count > 0 or _paused_for_flow:
+		return
+	wave_cleared.emit(current_wave)
+	if not is_endless:
+		if current_wave >= get_total_waves():
+			_paused_for_flow = true
+			campaign_cleared.emit(stage_data.stage_index, stage_data.gold_clear_reward)
+		elif current_wave in stage_data.perk_after_waves:
+			_paused_for_flow = true
+			perk_milestone_reached.emit()
+		else:
+			next_wave()
+	else:
+		GameState.add_gold(18 * current_wave)
+		if current_wave % 3 == 0:
+			_paused_for_flow = true
+			perk_milestone_reached.emit()
+		else:
+			next_wave()

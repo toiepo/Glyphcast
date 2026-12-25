@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="HeroData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/hero_data.gd" id="1_hero"]
+
+[resource]
+script = ExtResource("1_hero")
+id = &"iron_paladin"
+display_name = "Hậu Duệ Thép"
+role_title = "Kỵ Sĩ Cận Vệ"
+lore_line = "Con trai chỉ huy Iron Warden, tiến xuống giải thoát linh hồn cha."
+body_color = Color(0.86, 0.72, 0.34, 1)
+trim_color = Color(1, 0.94, 0.72, 1)
+base_hp = 135.0
+base_speed = 74.0
+base_auto_dmg = 11.5
+base_auto_rate = 1.35
+base_mana_regen = 2.8
+default_loadout = PackedStringArray("aegis_bash", "titan_breaker", "consecrated_slam", "oath_of_valor")

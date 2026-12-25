@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="EnemyData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/enemy_data.gd" id="1_enemy"]
+
+[resource]
+script = ExtResource("1_enemy")
+id = &"iron_warden"
+display_name = "Iron Warden"
+archetype = 4
+box_size = Vector2(32, 32)
+body_color = Color(0.769, 0.271, 0.357, 1)
+accent_color = Color(1, 0.831, 0.278, 1)
+max_hp = 520.0
+move_speed = 32.0
+contact_damage = 30.0
+gold_reward = 160
+has_front_shield = false
+is_boss = true

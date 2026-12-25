@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="SkillData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/skill_data.gd" id="1_skill"]
+
+[resource]
+script = ExtResource("1_skill")
+id = &"arcane_ward"
+display_name = "Kết Giới Ấn Cổ"
+short_label = "K.GIỚI"
+accent_color = Color(0.3, 0.88, 0.82, 1)
+mana_cost = 15.0
+cooldown_sec = 4.5
+base_power = 30.0
+aoe_radius = 34.0
+target_mode = 2
+lore_line = "Mảnh ấn bảo hộ cuối cùng từ ngôi đền sụp đổ."
+windup_sec = 0.08
+active_sec = 0.85
+hitstop_sec = 0.055
+shake_px = 2.5
+vfx_sheet_id = "scifi__force-field"
+status_id = "overcharge"
+status_duration = 3.5
+synergy_trigger = "parry"
+synergy_bonus = "overcharge_25mp"

@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="HeroData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/hero_data.gd" id="1_hero"]
+
+[resource]
+script = ExtResource("1_hero")
+id = &"runebreaker"
+display_name = "Kẻ Mang Ấn"
+role_title = "Pháp Sư Tro Tàn"
+lore_line = "Đệ tử bị xóa ký ức của Malakor, mang 3 Ngọc Ấn cuối cùng."
+body_color = Color(0.3, 0.88, 0.82, 1)
+trim_color = Color(0.91, 0.97, 1, 1)
+base_hp = 100.0
+base_speed = 82.0
+base_auto_dmg = 10.0
+base_auto_rate = 1.6
+base_mana_regen = 3.2
+default_loadout = PackedStringArray("arcane_ward", "cinder_meteor", "arc_tempest", "rune_shatter")

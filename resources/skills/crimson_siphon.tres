@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="SkillData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/skill_data.gd" id="1_skill"]
+
+[resource]
+script = ExtResource("1_skill")
+id = &"crimson_siphon"
+display_name = "Huyết Ấn"
+short_label = "HUYẾT"
+accent_color = Color(1, 0.239, 0.498, 1)
+mana_cost = 40.0
+cooldown_sec = 11.0
+base_power = 40.0
+aoe_radius = 300.0
+target_mode = 4
+lore_line = "Ký ước máu từng giữ thành phố sống sót."

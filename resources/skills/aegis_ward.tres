@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="SkillData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/skill_data.gd" id="1_skill"]
+
+[resource]
+script = ExtResource("1_skill")
+id = &"aegis_ward"
+display_name = "Khiên Phản Đòn"
+short_label = "KHIÊN"
+accent_color = Color(1, 0.831, 0.278, 1)
+mana_cost = 15.0
+cooldown_sec = 4.5
+base_power = 0.8
+aoe_radius = 28.0
+target_mode = 2
+lore_line = "Mảnh khiên cuối của đội cận vệ cổ đại."
