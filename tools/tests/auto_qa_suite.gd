@@ -953,6 +953,14 @@ func _suite_5_ui_layout_modals_pause_and_endless() -> void:
 
 	_assert(menu_inst.hall_world != null and menu_inst.hall_modals != null, "Sanctuary Hall world & modals initialized")
 	_assert(menu_inst.hall_world._pedestal_sprites.size() == 5, "HallWorld displays 5 hero pedestals")
+	var nl_test: Vector2 = menu_inst.hall_world.resolve_walk_pos(Vector2(100, 80))
+	_assert(not Rect2(0, 0, 198, 128).has_point(nl_test), "Hall north-left wall blocks movement (%s)" % str(nl_test))
+	var nr_test: Vector2 = menu_inst.hall_world.resolve_walk_pos(Vector2(380, 80))
+	_assert(not Rect2(282, 0, 198, 128).has_point(nr_test) and not Rect2(304, 0, 176, 208).has_point(nr_test), "Hall north-right wall blocks movement (%s)" % str(nr_test))
+	var shop_test: Vector2 = menu_inst.hall_world.resolve_walk_pos(Vector2(370, 170))
+	_assert(not Rect2(304, 138, 176, 70).has_point(shop_test), "Hall shop counter blocks movement (%s)" % str(shop_test))
+	_assert(menu_inst.hall_world.resolve_walk_pos(Vector2(240, 114)).y <= 116.0, "Hall central stairs to portal remain walkable")
+	_assert(menu_inst.hall_world._player_sprite.scale.x >= 0.40, "Hall hero sprite uses proper proportioned scale")
 
 	# R4: Verify Joystick does NOT intersect KHU ANH HUNG plaque
 	var plaque_rect: Rect2 = menu_inst.hall_world.get_hero_plaque_rect()

@@ -3,16 +3,16 @@ extends RefCounted
 
 const _Prog := preload("res://scripts/data/progression_service.gd")
 
-const HALL_BOUNDS := Rect2(34, 62, 412, 174)
-const HERO_ALCOVE_RECT := Rect2(44, 68, 78, 80)
-const HERO_PLAQUE_POS := Vector2(83, 158)
+const HALL_BOUNDS := Rect2(34, 108, 412, 136)
+const HERO_ALCOVE_RECT := Rect2(38, 120, 108, 72)
+const HERO_PLAQUE_POS := Vector2(92, 100)
 
 const PEDESTAL_COORDS := {
-	&"runebreaker": Vector2(64, 94),
-	&"iron_paladin": Vector2(102, 94),
-	&"frost_stalker": Vector2(58, 124),
-	&"sword_master": Vector2(83, 134),
-	&"sylvan_ranger": Vector2(108, 124),
+	&"runebreaker": Vector2(66, 138),
+	&"iron_paladin": Vector2(118, 138),
+	&"frost_stalker": Vector2(54, 168),
+	&"sword_master": Vector2(92, 178),
+	&"sylvan_ranger": Vector2(130, 168),
 }
 
 
@@ -32,7 +32,7 @@ static func draw_hall(canvas: CanvasItem, ctx: Dictionary) -> void:
 	var embers: Array = ctx["embers"]
 	var has_bg: bool = (hall_bg_tex != null)
 
-	canvas.draw_rect(Rect2(Vector2.ZERO, Vector2(480, 270)), Color(0.05, 0.045, 0.08, 1.0))
+	canvas.draw_rect(Rect2(Vector2(-320, -120), Vector2(1120, 520)), Color(0.04, 0.035, 0.065, 1.0))
 	if has_bg:
 		canvas.draw_texture_rect(hall_bg_tex, Rect2(Vector2.ZERO, Vector2(480, 270)), false)
 	else:
@@ -43,10 +43,10 @@ static func draw_hall(canvas: CanvasItem, ctx: Dictionary) -> void:
 	_draw_shop_wing(canvas, font, anim_t, zone, merchant_tex, has_bg, plaque_tex)
 
 	# Soft player ground shadow + subtle arcane foot rune (no raw flat yellow ring)
-	canvas.draw_circle(player_pos + Vector2(0, 2), 9.0, Color(0, 0, 0, 0.36))
+	canvas.draw_circle(player_pos + Vector2(0, 2), 12.5, Color(0, 0, 0, 0.36))
 	if rune_tex != null:
 		var aura_a: float = 0.24 + 0.06 * sin(anim_t * 3.0)
-		canvas.draw_texture_rect(rune_tex, Rect2(player_pos + Vector2(-13, -5), Vector2(26, 15)), false, Color(1.0, 0.88, 0.45, aura_a))
+		canvas.draw_texture_rect(rune_tex, Rect2(player_pos + Vector2(-18, -7), Vector2(36, 19)), false, Color(1.0, 0.88, 0.45, aura_a))
 
 	if torch_tex != null:
 		for i in range(4):
@@ -134,14 +134,14 @@ static func _draw_hero_alcove(canvas: CanvasItem, font: Font, anim_t: float, zon
 
 	# Subtle floor aura across dais when player is near Hero Alcove (no wireframe rectangle)
 	if zone == &"heroes":
-		canvas.draw_circle(Vector2(83, 114), 38.0, Color(0.35, 0.78, 0.96, 0.10))
+		canvas.draw_circle(Vector2(92, 156), 46.0, Color(0.35, 0.78, 0.96, 0.10))
 
 	for hid in PEDESTAL_COORDS.keys():
 		var ped: Vector2 = PEDESTAL_COORDS[hid]
 		var unlocked: bool = _Prog.is_hero_unlocked(hid)
 		var is_active: bool = (hid == active_hid)
 		if rune_tex != null:
-			var r_rect := Rect2(ped + Vector2(-14, -6), Vector2(28, 16))
+			var r_rect := Rect2(ped + Vector2(-17, -7), Vector2(34, 18))
 			if is_active:
 				var gp: float = 0.38 + 0.12 * sin(anim_t * 3.0)
 				canvas.draw_texture_rect(rune_tex, r_rect, false, Color(1.0, 0.86, 0.36, gp))
@@ -184,7 +184,7 @@ static func _draw_shop_wing(canvas: CanvasItem, font: Font, anim_t: float, zone:
 		canvas.draw_rect(Rect2(Vector2(377, my - 10), Vector2(12, 9)), Color(0.26, 0.14, 0.22))
 		canvas.draw_rect(Rect2(Vector2(376, my - 2), Vector2(14, 14)), Color(0.34, 0.18, 0.12))
 
-	_draw_plaque(canvas, font, Vector2(398, 208), "CỬA HÀNG", Color(1.0, 0.88, 0.36), zone == &"shop", plaque_tex)
+	_draw_plaque(canvas, font, Vector2(384, 214), "CỬA HÀNG", Color(1.0, 0.88, 0.36), zone == &"shop", plaque_tex)
 
 
 static func _draw_plaque(canvas: CanvasItem, font: Font, center: Vector2, text: String, col: Color, highlighted: bool, plaque_tex: Texture2D) -> void:

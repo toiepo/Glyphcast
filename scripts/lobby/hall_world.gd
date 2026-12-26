@@ -9,10 +9,18 @@ const _Renderer := preload("res://scripts/lobby/hall_renderer.gd")
 const _Cache := preload("res://scripts/vfx/procedural_sprite_cache.gd")
 
 const HALL_BOUNDS := _Renderer.HALL_BOUNDS
-const GATE_POS := Vector2(240, 62)
-const HEROES_POS := Vector2(83, 114)
+const GATE_POS := Vector2(240, 108)
+const HEROES_POS := Vector2(92, 158)
 const HERO_PLAQUE_POS := _Renderer.HERO_PLAQUE_POS
-const SHOP_POS := Vector2(390, 150)
+const SHOP_POS := Vector2(342, 194)
+const PLAYER_RADIUS: float = 11.0
+const SOLID_RECTS: Array[Rect2] = [
+	Rect2(0, 0, 198, 128),      # North-left stone wall & pillars
+	Rect2(282, 0, 22, 128),     # Right portal pillar beside stairs
+	Rect2(304, 0, 176, 208),    # North-right wall, merchant, wooden shop counter & weapon rack
+	Rect2(0, 128, 32, 142),     # Far-left stone wall edge
+	Rect2(448, 208, 32, 62),    # Far-right lower stone wall edge
+]
 const INTERACT_RADIUS: float = 48.0
 const WALK_SPEED: float = 96.0
 
@@ -28,7 +36,7 @@ var _pedestal_rune_tex: Texture2D = null
 var _plaque_frame_tex: Texture2D = null
 var _embers: Array[Dictionary] = []
 var _anim_t: float = 0.0
-var _player_pos: Vector2 = Vector2(240, 166)
+var _player_pos: Vector2 = Vector2(240, 186)
 var _facing_left: bool = false
 var _player_sprite: AnimatedSprite2D = null
 var _loaded_hero_id: StringName = &""
@@ -70,9 +78,9 @@ func _setup_pedestal_heroes() -> void:
 		var ped: Vector2 = _Renderer.PEDESTAL_COORDS.get(hid, HEROES_POS)
 		var spr := AnimatedSprite2D.new()
 		spr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-		var psc: float = 0.22 if ResourceLoader.exists("res://assets/sprites/chibi/hero_%s_sheet.png" % String(hid)) else 0.76
+		var psc: float = 0.32 if ResourceLoader.exists("res://assets/sprites/chibi/hero_%s_sheet.png" % String(hid)) else 0.9
 		spr.scale = Vector2(psc, psc)
-		spr.position = ped - Vector2(0, 12); spr.z_index = 2
+		spr.position = ped - Vector2(0, 16); spr.z_index = 2
 		var sf: SpriteFrames = _Cache.get_hero_frames(String(hid))
 		spr.sprite_frames = sf
 		if sf != null: spr.play(&"idle")
@@ -82,7 +90,7 @@ func _setup_pedestal_heroes() -> void:
 func _setup_player_sprite() -> void:
 	_player_sprite = AnimatedSprite2D.new()
 	_player_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	_player_sprite.scale = Vector2(0.28, 0.28); _player_sprite.z_index = 5
+	_player_sprite.scale = Vector2(0.42, 0.42); _player_sprite.z_index = 5
 	add_child(_player_sprite)
 
 
@@ -90,7 +98,7 @@ func sync_active_hero() -> void:
 	var hid: StringName = GameState.get_selected_hero().id
 	if _player_sprite != null and _loaded_hero_id != hid:
 		_loaded_hero_id = hid
-		var sc: float = 0.28 if ResourceLoader.exists("res://assets/sprites/chibi/hero_%s_sheet.png" % String(hid)) else 0.95
+		var sc: float = 0.42 if ResourceLoader.exists("res://assets/sprites/chibi/hero_%s_sheet.png" % String(hid)) else 1.15
 		_player_sprite.scale = Vector2(sc, sc)
 		var sf: SpriteFrames = _Cache.get_hero_frames(String(hid))
 		_player_sprite.sprite_frames = sf
@@ -107,7 +115,29 @@ func sync_active_hero() -> void:
 
 func reset_walk_lock() -> void:
 	_gate_lock = false
-	_player_pos.y = maxf(_player_pos.y, 92.0)
+	_player_pos.y = maxf(_player_pos.y, 142.0)
+
+
+func resolve_walk_pos(pos: Vector2) -> Vector2:
+	var p: Vector2 = pos
+	for _pass in range(2):
+		for r in SOLID_RECTS:
+			var closest := Vector2(clampf(p.x, r.position.x, r.end.x), clampf(p.y, r.position.y, r.end.y))
+			var diff: Vector2 = p - closest
+			var dist: float = diff.length()
+			if dist < 0.001:
+				var ld := p.x - r.position.x; var rd := r.end.x - p.x
+				var td := p.y - r.position.y; var bd := r.end.y - p.y
+				var md := minf(minf(ld, rd), minf(td, bd))
+				if md == ld: p.x = r.position.x - PLAYER_RADIUS
+				elif md == rd: p.x = r.end.x + PLAYER_RADIUS
+				elif md == td: p.y = r.position.y - PLAYER_RADIUS
+				else: p.y = r.end.y + PLAYER_RADIUS
+			elif dist < PLAYER_RADIUS:
+				p = closest + (diff / dist) * PLAYER_RADIUS
+	p.x = clampf(p.x, HALL_BOUNDS.position.x + PLAYER_RADIUS, HALL_BOUNDS.end.x - PLAYER_RADIUS)
+	p.y = clampf(p.y, HALL_BOUNDS.position.y, HALL_BOUNDS.end.y - PLAYER_RADIUS)
+	return p
 
 
 func get_current_zone() -> StringName:
@@ -132,9 +162,7 @@ func _process(delta: float) -> void:
 	var dir: Vector2 = _read_move() if move_enabled else Vector2.ZERO
 	if dir.length() > 0.08:
 		_facing_left = (dir.x < -0.1)
-		_player_pos += dir * WALK_SPEED * delta
-		_player_pos.x = clampf(_player_pos.x, HALL_BOUNDS.position.x + 10, HALL_BOUNDS.end.x - 10)
-		_player_pos.y = clampf(_player_pos.y, HALL_BOUNDS.position.y + 4, HALL_BOUNDS.end.y - 6)
+		_player_pos = resolve_walk_pos(_player_pos + dir * WALK_SPEED * delta)
 		if _player_sprite != null and _player_sprite.sprite_frames != null and _player_sprite.sprite_frames.has_animation(&"walk") and _player_sprite.animation != &"walk":
 			_player_sprite.play(&"walk")
 	else:
@@ -142,7 +170,7 @@ func _process(delta: float) -> void:
 			_player_sprite.play(&"idle")
 
 	if _player_sprite != null:
-		_player_sprite.position = _player_pos + Vector2(0, -12)
+		_player_sprite.position = _player_pos + Vector2(0, -21)
 		_player_sprite.flip_h = _facing_left
 
 	_update_proximity()
@@ -165,19 +193,19 @@ func _read_move() -> Vector2:
 
 
 func _update_proximity() -> void:
-	if move_enabled and not _gate_lock and _player_pos.y <= 70.0 and absf(_player_pos.x - GATE_POS.x) <= 26.0:
+	if move_enabled and not _gate_lock and _player_pos.y <= 116.0 and absf(_player_pos.x - GATE_POS.x) <= 32.0:
 		_gate_lock = true
 		gate_entered.emit()
 		return
 	var next_zone: StringName = &""
 	var prompt: String = ""
-	if _player_pos.distance_to(GATE_POS + Vector2(0, 14)) <= INTERACT_RADIUS:
+	if _player_pos.distance_to(GATE_POS + Vector2(0, 16)) <= 46.0:
 		next_zone = &"gate"
 		prompt = "VÀO CỔNG"
-	elif _player_pos.distance_to(HEROES_POS + Vector2(12, 8)) <= INTERACT_RADIUS + 8.0:
+	elif _player_pos.distance_to(HEROES_POS + Vector2(20, 10)) <= 64.0:
 		next_zone = &"heroes"
 		prompt = "CHỌN TƯỚNG"
-	elif _player_pos.distance_to(SHOP_POS - Vector2(18, 0)) <= INTERACT_RADIUS + 8.0:
+	elif _player_pos.distance_to(SHOP_POS) <= 68.0:
 		next_zone = &"shop"
 		prompt = "MỞ SHOP"
 	if next_zone != _current_zone:
