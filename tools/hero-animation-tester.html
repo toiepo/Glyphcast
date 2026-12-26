@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Glyphcast — Hero Animation Tester</title>
+<style>
+  :root {
+    --bg: #0f0d18;
+    --panel: #191626;
+    --panel-2: #221e33;
+    --gold: #d9b45b;
+    --gold-hi: #f6dc8e;
+    --teal: #58d7d2;
+    --text: #f3efe6;
+    --muted: #9b97ad;
+    --border: #4a3f28;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Segoe UI", system-ui, sans-serif;
+    background: radial-gradient(circle at top, #1b1730 0%, var(--bg) 65%);
+    color: var(--text);
+    min-height: 100vh;
+    padding: 18px;
+  }
+  .wrap { max-width: 1040px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+  header {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+    background: var(--panel); border: 1px solid var(--gold); border-radius: 10px; padding: 12px 16px;
+    box-shadow: 0 6px 24px rgba(0,0,0,0.45);
+  }
+  header h1 { margin: 0; font-size: 18px; color: var(--gold-hi); letter-spacing: 0.4px; }
+  header .sub { font-size: 12px; color: var(--muted); }
+  .pills { display: flex; flex-wrap: wrap; gap: 8px; }
+  button {
+    background: var(--panel-2); color: var(--text); border: 1px solid #494263;
+    border-radius: 7px; padding: 7px 12px; font-size: 13px; cursor: pointer;
+    transition: all 0.14s ease;
+  }
+  button:hover { border-color: var(--gold); background: #2d2744; }
+  button.active { border-color: var(--gold-hi); background: #3e301b; color: var(--gold-hi); font-weight: 600; }
+  button.teal.active { border-color: var(--teal); background: #14363c; color: #9ff3f0; }
+  .badge {
+    display: inline-block; font-size: 10px; padding: 1px 5px; margin-left: 5px;
+    border-radius: 4px; background: #194348; color: #8ff1ec; vertical-align: middle;
+  }
+  .badge.old { background: #3a3346; color: #bdb7ce; }
+  .main { display: grid; grid-template-columns: 1fr 300px; gap: 14px; }
+  @media (max-width: 820px) { .main { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px;
+    box-shadow: 0 6px 20px rgba(0,0,0,0.4);
+  }
+  .stage-wrap {
+    position: relative; height: 420px; border-radius: 8px; overflow: hidden;
+    border: 1px solid #3c3456; display: flex; align-items: center; justify-content: center;
+  }
+  .stage-wrap.bg-checker {
+    background-image: linear-gradient(45deg, #272936 25%, transparent 25%),
+      linear-gradient(-45deg, #272936 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, #272936 75%),
+      linear-gradient(-45deg, transparent 75%, #272936 75%);
+    background-size: 24px 24px; background-position: 0 0, 0 12px, 12px -12px, -12px 0;
+    background-color: #1c1e29;
+  }
+  .stage-wrap.bg-dark { background: #100e18; }
+  .stage-wrap.bg-arena { background: #100e18 center / cover no-repeat; }
+  canvas { display: block; image-rendering: auto; }
+  .hud-tag {
+    position: absolute; top: 10px; left: 10px; font-size: 12px; padding: 4px 9px;
+    background: rgba(12, 10, 20, 0.82); border: 1px solid rgba(217,180,91,0.55); border-radius: 6px;
+    color: var(--gold-hi);
+  }
+  .drop-hint {
+    position: absolute; bottom: 8px; right: 10px; font-size: 11px; color: rgba(243,239,230,0.65);
+    background: rgba(12,10,20,0.65); padding: 2px 7px; border-radius: 4px;
+  }
+  .controls { display: flex; flex-direction: column; gap: 12px; }
+  .row-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.7px; color: var(--muted); margin-bottom: 5px; }
+  .btn-row { display: flex; flex-wrap: wrap; gap: 6px; }
+  .slider-row { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+  .slider-row input[type=range] { flex: 1; accent-color: var(--gold); }
+  .val { min-width: 48px; text-align: right; color: var(--gold-hi); font-weight: 600; font-variant-numeric: tabular-nums; }
+  label.chk { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; user-select: none; }
+  label.chk input { accent-color: var(--teal); width: 15px; height: 15px; }
+  .strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 10px; }
+  .frame-box {
+    background: #1b1e2b; border: 2px solid #35304c; border-radius: 8px; padding: 6px;
+    cursor: pointer; text-align: center; transition: border-color 0.12s ease;
+  }
+  .frame-box.current { border-color: var(--gold-hi); background: #2c2418; }
+  .frame-box canvas { width: 100%; height: auto; aspect-ratio: 1 / 1; }
+  .frame-box span { display: block; font-size: 11px; color: var(--muted); margin-top: 3px; }
+  .frame-box.current span { color: var(--gold-hi); font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Glyphcast — Hero Animation Tester</h1>
+      <div class="sub">Test trực tiếp không cần mở Godot • Phím tắt: <b>Space</b> Play/Pause • <b>←/→</b> từng frame • Kéo thả PNG 512×512 (4×4)</div>
+    </div>
+    <div class="pills" id="heroPills"></div>
+  </header>
+
+  <div class="main">
+    <div class="card">
+      <div class="stage-wrap bg-checker" id="stageWrap">
+        <canvas id="stageCanvas" width="660" height="420"></canvas>
+        <div class="hud-tag" id="statusTag">Đang tải...</div>
+        <div class="drop-hint">Kéo thả sprite sheet 512×512 (4×4) để xem ngay</div>
+      </div>
+      <div class="strip" id="strip"></div>
+    </div>
+
+    <div class="card controls">
+      <div>
+        <div class="row-label">Động tác</div>
+        <div class="btn-row" id="animBtns">
+          <button data-anim="idle" class="teal">Idle</button>
+          <button data-anim="walk" class="teal active">Walk</button>
+          <button data-anim="attack" class="teal">Attack</button>
+          <button data-anim="cast" class="teal">Cast</button>
+          <button data-anim="combo" class="teal">Combo</button>
+        </div>
+      </div>
+
+      <div>
+        <div class="row-label">Điều khiển phát</div>
+        <div class="btn-row">
+          <button id="prevBtn">◀ Prev</button>
+          <button id="playBtn" class="active">⏸ Pause</button>
+          <button id="nextBtn">Next ▶</button>
+        </div>
+      </div>
+
+      <div>
+        <div class="row-label">Tốc độ (FPS)</div>
+        <div class="slider-row">
+          <input id="fpsRange" type="range" min="2" max="24" step="1" value="9" />
+          <span class="val" id="fpsVal">9 FPS</span>
+        </div>
+      </div>
+
+      <div>
+        <div class="row-label">Phóng to (Zoom)</div>
+        <div class="slider-row">
+          <input id="zoomRange" type="range" min="1" max="4" step="0.25" value="2.5" />
+          <span class="val" id="zoomVal">2.5x</span>
+        </div>
+      </div>
+
+      <div>
+        <div class="row-label">Tùy chọn soi lỗi</div>
+        <div style="display:flex; flex-direction:column; gap:8px;">
+          <label class="chk"><input type="checkbox" id="flipChk" /> Lật trái / phải (Flip H)</label>
+          <label class="chk"><input type="checkbox" id="onionChk" /> Onion Skin (mờ frame trước 30%)</label>
+          <label class="chk"><input type="checkbox" id="crossChk" checked /> Đường gióng chân (Foot Anchor)</label>
+          <label class="chk"><input type="checkbox" id="motionChk" /> Chạy giả lập trên nền (Walk slide)</label>
+        </div>
+      </div>
+
+      <div>
+        <div class="row-label">Nền kiểm tra</div>
+        <div class="btn-row" id="bgBtns">
+          <button data-bg="checker" class="active">Caro</button>
+          <button data-bg="dark">Tối</button>
+          <button data-bg="arena">Đấu trường</button>
+        </div>
+      </div>
+
+      <div style="font-size:11px; color:var(--muted); line-height:1.45; border-top:1px solid #302a46; padding-top:10px;">
+        Nguồn ảnh: <b id="srcLabel" style="color:var(--text)">-</b><br />
+        Kích thước ô: <b>128×128 px</b> • Chân neo tại <b>y = 120</b>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="../build/anim_preview/sheets_data.js"></script>
+<script>
+(() => {
+  const ROW_MAP = { idle: 0, walk: 1, attack: 2, cast: 3 };
+  const COMBO_SEQ = ["walk", "walk", "attack", "cast"];
+  const CELL = 128;
+
+  const data = window.GLYPHCAST_ANIM_SHEETS || {};
+  const arenaBg = window.GLYPHCAST_ARENA_BG || "";
+  const heroIds = Object.keys(data);
+
+  const stage = document.getElementById("stageCanvas");
+  const ctx = stage.getContext("2d");
+  const stageWrap = document.getElementById("stageWrap");
+  const heroPills = document.getElementById("heroPills");
+  const statusTag = document.getElementById("statusTag");
+  const srcLabel = document.getElementById("srcLabel");
+  const stripEl = document.getElementById("strip");
+  const fpsRange = document.getElementById("fpsRange");
+  const fpsVal = document.getElementById("fpsVal");
+  const zoomRange = document.getElementById("zoomRange");
+  const zoomVal = document.getElementById("zoomVal");
+  const flipChk = document.getElementById("flipChk");
+  const onionChk = document.getElementById("onionChk");
+  const crossChk = document.getElementById("crossChk");
+  const motionChk = document.getElementById("motionChk");
+  const playBtn = document.getElementById("playBtn");
+
+  let images = {};
+  let currentHero = heroIds[0] || "";
+  let mode = "walk";
+  let comboIdx = 0;
+  let frame = 0;
+  let playing = true;
+  let lastTs = 0;
+  let acc = 0;
+  let slideX = 0;
+
+  const thumbCanvases = [];
+  for (let i = 0; i < 4; i++) {
+    const box = document.createElement("div");
+    box.className = "frame-box";
+    const c = document.createElement("canvas");
+    c.width = CELL; c.height = CELL;
+    const sp = document.createElement("span");
+    sp.textContent = `Frame ${i + 1}`;
+    box.appendChild(c); box.appendChild(sp);
+    box.addEventListener("click", () => { frame = i; playing = false; syncPlayBtn(); draw(); });
+    stripEl.appendChild(box);
+    thumbCanvases.push({ box, c, ctx: c.getContext("2d") });
+  }
+
+  function buildPills() {
+    heroPills.innerHTML = "";
+    heroIds.forEach(id => {
+      const info = data[id];
+      const b = document.createElement("button");
+      b.dataset.hero = id;
+      const isNew = info.isNew;
+      b.innerHTML = `${info.name}<span class="badge ${isNew ? "" : "old"}">${isNew ? "Mới 12f" : "Bản cũ"}</span>`;
+      if (id === currentHero) b.classList.add("active");
+      b.addEventListener("click", () => { currentHero = id; frame = 0; comboIdx = 0; syncHeroUI(); drawStrip(); draw(); });
+      heroPills.appendChild(b);
+    });
+  }
+
+  function loadHeroImage(id, url) {
+    return new Promise(res => {
+      const im = new Image();
+      im.onload = () => { images[id] = im; res(im); };
+      im.src = url;
+    });
+  }
+
+  function syncHeroUI() {
+    document.querySelectorAll("#heroPills button").forEach(b => b.classList.toggle("active", b.dataset.hero === currentHero));
+    const info = data[currentHero];
+    srcLabel.textContent = info ? info.source : "-";
+  }
+
+  function syncPlayBtn() {
+    playBtn.textContent = playing ? "⏸ Pause" : "▶ Play";
+    playBtn.classList.toggle("active", playing);
+  }
+
+  function activeAnim() {
+    return mode === "combo" ? COMBO_SEQ[comboIdx % COMBO_SEQ.length] : mode;
+  }
+
+  function drawStrip() {
+    const im = images[currentHero];
+    if (!im) return;
+    const row = ROW_MAP[activeAnim()] ?? 0;
+    for (let i = 0; i < 4; i++) {
+      const tc = thumbCanvases[i];
+      tc.ctx.clearRect(0, 0, CELL, CELL);
+      tc.ctx.drawImage(im, i * CELL, row * CELL, CELL, CELL, 0, 0, CELL, CELL);
+      tc.box.classList.toggle("current", i === frame);
+    }
+  }
+
+  function draw() {
+    const w = stage.width, h = stage.height;
+    ctx.clearRect(0, 0, w, h);
+    const im = images[currentHero];
+    if (!im) { statusTag.textContent = "Chưa có dữ liệu ảnh"; return; }
+
+    const anim = activeAnim();
+    const row = ROW_MAP[anim] ?? 0;
+    const zoom = parseFloat(zoomRange.value);
+    const dw = CELL * zoom, dh = CELL * zoom;
+    const anchorY = Math.round(h * 0.80);
+    const anchorX = Math.round(w * 0.5 + (motionChk.checked && anim === "walk" ? slideX : 0));
+    const drawY = anchorY - (120 * zoom);
+
+    if (crossChk.checked) {
+      ctx.save();
+      ctx.strokeStyle = "rgba(88,215,210,0.42)";
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath(); ctx.moveTo(0, anchorY); ctx.lineTo(w, anchorY); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(w * 0.5, 20); ctx.lineTo(w * 0.5, h - 10); ctx.stroke();
+      ctx.restore();
+    }
+
+    // Soft ground shadow
+    ctx.save();
+    ctx.fillStyle = "rgba(0,0,0,0.38)";
+    ctx.beginPath(); ctx.ellipse(anchorX, anchorY, 26 * zoom * 0.5, 7 * zoom * 0.5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+
+    const drawFrame = (fIdx, alpha) => {
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(anchorX, drawY);
+      if (flipChk.checked) ctx.scale(-1, 1);
+      ctx.drawImage(im, fIdx * CELL, row * CELL, CELL, CELL, -dw * 0.5, 0, dw, dh);
+      ctx.restore();
+    };
+
+    if (onionChk.checked) {
+      const prevF = (frame + 3) % 4;
+      drawFrame(prevF, 0.3);
+    }
+    drawFrame(frame, 1.0);
+
+    const hName = (data[currentHero] && data[currentHero].name) || currentHero;
+    statusTag.textContent = `${hName} • ${anim.toUpperCase()} • Frame ${frame + 1}/4 • ${fpsRange.value} FPS`;
+    thumbCanvases.forEach((tc, i) => tc.box.classList.toggle("current", i === frame));
+  }
+
+  function tick(ts) {
+    if (!lastTs) lastTs = ts;
+    const dt = Math.min(0.1, (ts - lastTs) / 1000);
+    lastTs = ts;
+    if (playing) {
+      const fps = parseInt(fpsRange.value, 10);
+      acc += dt;
+      if (motionChk.checked && activeAnim() === "walk") {
+        slideX += (flipChk.checked ? -1 : 1) * 95 * dt;
+        if (slideX > 180) slideX = -180;
+        if (slideX < -180) slideX = 180;
+      } else {
+        slideX = 0;
+      }
+      if (acc >= 1 / fps) {
+        acc = 0;
+        frame = (frame + 1) % 4;
+        if (frame === 0 && mode === "combo") { comboIdx = (comboIdx + 1) % COMBO_SEQ.length; drawStrip(); }
+      }
+    }
+    draw();
+    requestAnimationFrame(tick);
+  }
+
+  document.querySelectorAll("#animBtns button").forEach(b => b.addEventListener("click", () => {
+    mode = b.dataset.anim; frame = 0; comboIdx = 0;
+    document.querySelectorAll("#animBtns button").forEach(x => x.classList.toggle("active", x === b));
+    drawStrip(); draw();
+  }));
+  document.querySelectorAll("#bgBtns button").forEach(b => b.addEventListener("click", () => {
+    const bg = b.dataset.bg;
+    document.querySelectorAll("#bgBtns button").forEach(x => x.classList.toggle("active", x === b));
+    stageWrap.className = "stage-wrap bg-" + bg;
+    stageWrap.style.backgroundImage = (bg === "arena" && arenaBg) ? `url(${arenaBg})` : "";
+  }));
+  playBtn.addEventListener("click", () => { playing = !playing; syncPlayBtn(); });
+  document.getElementById("prevBtn").addEventListener("click", () => { frame = (frame + 3) % 4; playing = false; syncPlayBtn(); draw(); });
+  document.getElementById("nextBtn").addEventListener("click", () => { frame = (frame + 1) % 4; playing = false; syncPlayBtn(); draw(); });
+  fpsRange.addEventListener("input", () => { fpsVal.textContent = fpsRange.value + " FPS"; });
+  zoomRange.addEventListener("input", () => { zoomVal.textContent = zoomRange.value + "x"; });
+  window.addEventListener("keydown", e => {
+    if (e.code === "Space") { e.preventDefault(); playing = !playing; syncPlayBtn(); }
+    if (e.code === "ArrowLeft") { frame = (frame + 3) % 4; playing = false; syncPlayBtn(); draw(); }
+    if (e.code === "ArrowRight") { frame = (frame + 1) % 4; playing = false; syncPlayBtn(); draw(); }
+  });
+
+  // Drag & drop any custom 512x512 4x4 sprite sheet PNG
+  stageWrap.addEventListener("dragover", e => { e.preventDefault(); });
+  stageWrap.addEventListener("drop", e => {
+    e.preventDefault();
+    const f = e.dataTransfer.files && e.dataTransfer.files[0];
+    if (!f) return;
+    const reader = new FileReader();
+    reader.onload = async () => {
+      const customId = "custom_drop";
+      data[customId] = { name: f.name.replace(/\.png$/i, ""), source: "Drag & Drop: " + f.name, isNew: true, dataUrl: reader.result };
+      if (!heroIds.includes(customId)) heroIds.push(customId);
+      await loadHeroImage(customId, reader.result);
+      currentHero = customId; frame = 0; buildPills(); syncHeroUI(); drawStrip(); draw();
+    };
+    reader.readAsDataURL(f);
+  });
+
+  Promise.all(heroIds.map(id => loadHeroImage(id, data[id].dataUrl))).then(() => {
+    buildPills(); syncHeroUI(); drawStrip(); draw(); requestAnimationFrame(tick);
+  });
+})();
+</script>
+</body>
+</html>

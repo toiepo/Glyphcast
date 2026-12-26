@@ -40,7 +40,7 @@ HERO_CONFIG = {
         "sole_ys": [653, 648, 653],
         "palette": ((76, 235, 245), (255, 206, 98), (118, 92, 220)),
         "style": "arcane",
-        "base_h": 95,
+        "base_h": 84,
         "split_ratio": 0.82,
         "windup_spark": (84, 52),
     },
@@ -55,7 +55,7 @@ HERO_CONFIG = {
         "sole_ys": [657, 653, 670],
         "palette": ((255, 218, 102), (96, 178, 255), (255, 246, 195)),
         "style": "holy",
-        "base_h": 92,
+        "base_h": 84,
         "split_ratio": 0.88,
         "windup_spark": (26, 48),
     },
@@ -70,7 +70,7 @@ HERO_CONFIG = {
         "sole_ys": [651, 649, 651],
         "palette": ((110, 236, 255), (210, 248, 255), (68, 148, 245)),
         "style": "frost",
-        "base_h": 92,
+        "base_h": 84,
         "split_ratio": 0.91,
         "windup_spark": (32, 82),
     },
@@ -85,7 +85,7 @@ HERO_CONFIG = {
         "sole_ys": [650, 647, 650],
         "palette": ((255, 96, 78), (255, 212, 118), (255, 242, 200)),
         "style": "blade",
-        "base_h": 92,
+        "base_h": 84,
         "split_ratio": 0.91,
         "windup_spark": (30, 86),
     },
@@ -100,7 +100,7 @@ HERO_CONFIG = {
         "sole_ys": [656, 652, 655],
         "palette": ((92, 245, 134), (214, 255, 148), (48, 185, 108)),
         "style": "nature",
-        "base_h": 92,
+        "base_h": 84,
         "split_ratio": 0.86,
         "windup_spark": (88, 56),
     },
@@ -513,6 +513,117 @@ def _strip_floor_rune_ring(rgba: np.ndarray, y0_abs: int, sole_y_abs: int, hero_
     return out
 
 
+def _drop_stray_specks(img: Image.Image, min_px: int = 45) -> Image.Image:
+    """Remove tiny disconnected stray specks (floating dots, spark bleed, corner scraps)."""
+    arr = np.array(img)
+    alpha = arr[:, :, 3]
+    h, w = alpha.shape
+    fg = alpha > 24
+    seen = np.zeros((h, w), dtype=bool)
+    for sy in range(h):
+        for sx in range(w):
+            if fg[sy, sx] and not seen[sy, sx]:
+                comp = []
+                cq = deque([(sy, sx)])
+                seen[sy, sx] = True
+                while cq:
+                    py, px = cq.popleft()
+                    comp.append((py, px))
+                    for ny, nx in ((py - 1, px), (py + 1, px), (py, px - 1), (py, px + 1)):
+                        if 0 <= ny < h and 0 <= nx < w and fg[ny, nx] and not seen[ny, nx]:
+                            seen[ny, nx] = True
+                            cq.append((ny, nx))
+                if len(comp) < min_px:
+                    for py, px in comp:
+                        arr[py, px, 3] = 0
+    return Image.fromarray(arr, mode="RGBA")
+
+
+def _recolor_hood_eyes(pose: Image.Image, hero_id: str) -> Image.Image:
+    """Differentiate Runebreaker (warm amber-gold eyes) vs Frost Stalker (crisp frost-white eyes)."""
+    if hero_id not in ("runebreaker", "frost_stalker"):
+        return pose
+    arr = np.array(pose, dtype=np.float32)
+    h, w, _ = arr.shape
+    r, g, b, a = arr[:, :, 0], arr[:, :, 1], arr[:, :, 2], arr[:, :, 3]
+    # Restrict tightly to face/hood shadow box so staff crystal & frost daggers stay untouched
+    if hero_id == "runebreaker":
+        y0, y1, x0, x1 = int(h * 0.16), int(h * 0.56), int(w * 0.16), int(w * 0.68)
+    else:
+        y0, y1, x0, x1 = int(h * 0.18), int(h * 0.48), int(w * 0.24), int(w * 0.74)
+
+    roi = np.zeros((h, w), dtype=bool)
+    roi[y0:y1, x0:x1] = True
+    # Match glowing cyan-teal eye pixels inside hood cavity
+    is_eye = roi & (a > 120) & (b > 135) & (g > 115) & ((b - r) > 25)
+    # Require dark surrounding hood shadow within a small window to exclude bright blue edges/halos
+    if is_eye.any():
+        lum = (0.299 * r + 0.587 * g + 0.114 * b)
+        bright_core = np.clip((lum - 110.0) / 120.0, 0.0, 1.0)
+        if hero_id == "runebreaker":
+            # Warm arcane amber-gold matching golden rune halo
+            arr[is_eye, 0] = 238.0 + 17.0 * bright_core[is_eye]
+            arr[is_eye, 1] = 165.0 + 68.0 * bright_core[is_eye]
+            arr[is_eye, 2] = 52.0 + 78.0 * bright_core[is_eye]
+        else:
+            # Crisp frost-white / pale ice blue
+            arr[is_eye, 0] = 205.0 + 50.0 * bright_core[is_eye]
+            arr[is_eye, 1] = 238.0 + 17.0 * bright_core[is_eye]
+            arr[is_eye, 2] = 252.0 + 3.0 * bright_core[is_eye]
+    return Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), mode="RGBA")
+
+
+def _add_paladin_idle_cape(s_idle: Image.Image, s_walk: Image.Image) -> Image.Image:
+    """Restore Iron Paladin's royal-blue cape behind his idle pose for cross-row consistency."""
+    wa = np.array(s_walk, dtype=np.float32)
+    wh, ww, _ = wa.shape
+    r, g, b, a = wa[:, :, 0], wa[:, :, 1], wa[:, :, 2], wa[:, :, 3]
+    # Keep only the left-side royal-blue cape billowing behind the back armor
+    cape_mask = (a > 120) & (b > r + 14) & (b > g + 4) & (np.arange(ww)[None, :] < int(ww * 0.44))
+    yy = np.arange(wh)[:, None]
+    cape_mask &= (yy >= int(wh * 0.30)) & (yy <= int(wh * 0.84))
+    if not cape_mask.any():
+        return s_idle
+    # Slightly dilate cape mask by 1px to keep its dark ink outline
+    cm_img = Image.fromarray((cape_mask.astype(np.uint8) * 255), mode="L").filter(ImageFilter.MaxFilter(3))
+    cm_dil = (np.array(cm_img) > 0) & (a > 80) & (np.arange(ww)[None, :] < int(ww * 0.46))
+    cape_arr = np.zeros_like(wa, dtype=np.uint8)
+    cape_arr[cm_dil] = wa[cm_dil].astype(np.uint8)
+    cape_im = _drop_stray_specks(Image.fromarray(cape_arr, mode="RGBA"), min_px=40)
+    cb = cape_im.getbbox()
+    if cb is None:
+        return s_idle
+    cape_crop = cape_im.crop(cb)
+    # Place cape cleanly behind idle left shoulder/back edge
+    pad_l = 16
+    out = Image.new("RGBA", (s_idle.width + pad_l, s_idle.height), (0, 0, 0, 0))
+    out.paste(cape_crop, (max(0, pad_l - 8), int(s_idle.height * 0.36)), cape_crop)
+    out.alpha_composite(s_idle, (pad_l, 0))
+    bb = out.getbbox()
+    return out.crop(bb) if bb else out
+
+
+def _enforce_safe_margin(cell: Image.Image, margin: int = 6, foot_y: int = 114) -> Image.Image:
+    """Guarantee >=margin px padding on all 4 edges with zero cell-boundary texture bleed."""
+    cell = _drop_stray_specks(cell, min_px=38)
+    bb = cell.getbbox()
+    if bb is None:
+        return Image.new("RGBA", (128, 128), (0, 0, 0, 0))
+    x0, y0, x1, y1 = bb
+    max_span = 128 - margin * 2
+    if x0 >= margin and y0 >= margin and x1 <= 128 - margin and y1 <= 128 - margin:
+        return cell
+    trim = cell.crop(bb)
+    sc = min(1.0, max_span / float(max(1, trim.width)), max_span / float(max(1, trim.height)))
+    nw, nh = max(1, int(round(trim.width * sc))), max(1, int(round(trim.height * sc)))
+    resized = trim.resize((nw, nh), Image.LANCZOS)
+    out = Image.new("RGBA", (128, 128), (0, 0, 0, 0))
+    ox = max(margin, min(128 - margin - nw, 64 - nw // 2))
+    oy = max(margin, min(128 - margin - nh, foot_y - nh))
+    out.paste(resized, (ox, oy), resized)
+    return out
+
+
 def extract_hero_poses(sheets: dict, hero_id: str) -> list:
     cfg = HERO_CONFIG[hero_id]
     arr = sheets[cfg["sheet"]]
@@ -521,7 +632,8 @@ def extract_hero_poses(sheets: dict, hero_id: str) -> list:
         crop = arr[y0:y1, x0:x1]
         rgba = _remove_bg_clean(crop, hero_id)
         rgba = _strip_floor_rune_ring(rgba, y0, cfg["sole_ys"][i], hero_id, i)
-        im = Image.fromarray(rgba, mode="RGBA")
+        im = _drop_stray_specks(Image.fromarray(rgba, mode="RGBA"), min_px=45)
+        im = _recolor_hood_eyes(im, hero_id)
         bbox = im.getbbox()
         poses.append(im.crop(bbox) if bbox else im)
     return poses
@@ -531,17 +643,17 @@ def _scale_pose(pose: Image.Image, scale: float) -> Image.Image:
     return pose.resize((max(1, int(round(pose.width * scale))), max(1, int(round(pose.height * scale)))), Image.LANCZOS)
 
 
-def _fit_inside_cell(sprite: Image.Image, max_w: int = 120, max_h: int = 114) -> Image.Image:
+def _fit_inside_cell(sprite: Image.Image, max_w: int = 108, max_h: int = 102) -> Image.Image:
     if sprite.width <= max_w and sprite.height <= max_h:
         return sprite
     f = min(max_w / float(sprite.width), max_h / float(sprite.height))
     return sprite.resize((max(1, int(round(sprite.width * f))), max(1, int(round(sprite.height * f)))), Image.LANCZOS)
 
 
-def _place_on_cell(sprite: Image.Image, cx: int = 64, foot_y: int = 118, dx: int = 0, dy: int = 0) -> Image.Image:
+def _place_on_cell(sprite: Image.Image, cx: int = 64, foot_y: int = 114, dx: int = 0, dy: int = 0) -> Image.Image:
     canvas = Image.new("RGBA", (128, 128), (0, 0, 0, 0))
-    ox = max(2, min(126 - sprite.width, cx - sprite.width // 2 + dx))
-    oy = max(2, min(126 - sprite.height, foot_y - sprite.height + dy))
+    ox = max(6, min(122 - sprite.width, cx - sprite.width // 2 + dx))
+    oy = max(6, min(122 - sprite.height, foot_y - sprite.height + dy))
     canvas.paste(sprite, (ox, oy), sprite)
     return canvas
 
@@ -564,7 +676,7 @@ def _compose_articulated(
     lower_scale_y: float = 1.0,
     lower_dx: int = 0,
     lower_dy: int = 0,
-    foot_y: int = 118,
+    foot_y: int = 114,
     cx: int = 64,
     global_dx: int = 0,
 ) -> Image.Image:
@@ -708,8 +820,6 @@ def _draw_soft_dust(canvas: Image.Image, phase: int) -> Image.Image:
 def build_hero_sheet(sheets: dict, hero_id: str) -> Image.Image:
     cfg = HERO_CONFIG[hero_id]
     p_idle, p_walk, p_third = extract_hero_poses(sheets, hero_id)
-    palette = cfg["palette"]
-    style = cfg["style"]
     sr = cfg["split_ratio"]
 
     scale_ratio = float(cfg["base_h"]) / float(max(1, p_idle.height))
@@ -717,82 +827,111 @@ def build_hero_sheet(sheets: dict, hero_id: str) -> Image.Image:
     s_walk = _fit_inside_cell(_scale_pose(p_walk, scale_ratio))
     s_third = _fit_inside_cell(_scale_pose(p_third, scale_ratio))
 
+    # Fix Iron Paladin missing blue cape in Idle row
+    if hero_id == "iron_paladin":
+        s_idle = _fit_inside_cell(_add_paladin_idle_cape(s_idle, s_walk))
+
     sheet = Image.new("RGBA", (512, 512), (0, 0, 0, 0))
 
-    # --- ROW 0: IDLE (4 frames) ---
+    # --- ROW 0: IDLE (4 frames — clear alive breathing & shoulder sway, zero specks) ---
     up_i, lo_i = _segment_upper_lower(s_idle, sr)
     idle_params = [
         (0, 0, 0.0, 1.00, 1.00),
-        (0, -2, -1.5, 1.02, 0.99),
-        (1, -3, -2.5, 1.03, 0.98),
-        (-1, -1, 1.2, 1.01, 1.00),
+        (0, 2, -2.8, 1.03, 0.96),
+        (1, 1, -1.2, 1.02, 0.98),
+        (-1, -2, 2.6, 0.98, 1.03),
     ]
     for col, (udx, udy, urot, lsx, lsy) in enumerate(idle_params):
         cell = _compose_articulated(up_i, lo_i, upper_dx=udx, upper_dy=udy, upper_rot=urot, lower_scale_x=lsx, lower_scale_y=lsy)
-        sheet.paste(cell, (col * 128, 0))
+        sheet.paste(_enforce_safe_margin(cell), (col * 128, 0))
 
-    # --- ROW 1: WALK (4 frames) ---
+    # --- ROW 1: WALK (4 frames — fluid stride, zero stray dust specks) ---
     walk_sr = 0.84 if hero_id == "iron_paladin" else sr
     up_w, lo_w = _segment_upper_lower(s_walk, walk_sr)
     if hero_id == "iron_paladin":
-        # Wide asymmetric stride under a tall tower shield: animate lean/bounce/stride without flipping shield or tearing legs
         walk_frames = [
-            _compose_articulated(up_w, lo_w, upper_dx=1, upper_dy=0, upper_rot=-3.5, lower_scale_x=1.02, lower_scale_y=0.98, lower_dx=-1, global_dx=0),
-            _compose_articulated(up_w, lo_w, upper_dx=2, upper_dy=-2, upper_rot=0.5, lower_scale_x=0.94, lower_scale_y=1.04, lower_dx=1, lower_dy=-1, global_dx=1),
-            _compose_articulated(up_w, lo_w, upper_dx=-1, upper_dy=0, upper_rot=3.0, lower_scale_x=1.03, lower_scale_y=0.98, lower_dx=2, global_dx=0),
-            _compose_articulated(up_w, lo_w, upper_dx=1, upper_dy=-2, upper_rot=-5.0, lower_scale_x=0.96, lower_scale_y=1.03, lower_dx=-1, lower_dy=-1, global_dx=2),
+            _compose_articulated(up_w, lo_w, upper_dx=1, upper_dy=0, upper_rot=-4.0, lower_scale_x=1.02, lower_scale_y=0.98, lower_dx=-1, global_dx=0),
+            _compose_articulated(up_w, lo_w, upper_dx=2, upper_dy=-3, upper_rot=1.0, lower_scale_x=0.94, lower_scale_y=1.04, lower_dx=1, lower_dy=-1, global_dx=1),
+            _compose_articulated(up_w, lo_w, upper_dx=-1, upper_dy=0, upper_rot=3.5, lower_scale_x=1.03, lower_scale_y=0.98, lower_dx=2, global_dx=0),
+            _compose_articulated(up_w, lo_w, upper_dx=1, upper_dy=-3, upper_rot=-5.0, lower_scale_x=0.96, lower_scale_y=1.03, lower_dx=-1, lower_dy=-1, global_dx=2),
         ]
     else:
         lo_w_opp = _swap_lower_stride(lo_w)
         walk_frames = [
-            _compose_articulated(up_w, lo_w, upper_dx=1, upper_dy=1, upper_rot=-4.0, lower_scale_x=1.03, lower_scale_y=0.97, global_dx=0),
+            _compose_articulated(up_w, lo_w, upper_dx=1, upper_dy=1, upper_rot=-4.5, lower_scale_x=1.03, lower_scale_y=0.97, global_dx=0),
             _compose_articulated(up_w, lo_w, upper_dx=2, upper_dy=-4, upper_rot=-1.0, lower_scale_x=0.88, lower_scale_y=1.04, lower_dy=-1, global_dx=1),
-            _compose_articulated(up_w, lo_w_opp, upper_dx=-1, upper_dy=1, upper_rot=3.5, lower_scale_x=1.04, lower_scale_y=0.97, global_dx=0),
+            _compose_articulated(up_w, lo_w_opp, upper_dx=-1, upper_dy=1, upper_rot=4.0, lower_scale_x=1.04, lower_scale_y=0.97, global_dx=0),
             _compose_articulated(up_w, lo_w_opp, upper_dx=1, upper_dy=-4, upper_rot=-6.5, lower_scale_x=0.90, lower_scale_y=1.04, lower_dy=-1, global_dx=2),
         ]
     for col, cell in enumerate(walk_frames):
-        cell = _draw_soft_dust(cell, col)
-        sheet.paste(cell, (col * 128, 128))
+        sheet.paste(_enforce_safe_margin(cell), (col * 128, 128))
 
-    # --- ROW 2: ATTACK (4 frames) ---
+    # --- ROW 2: ATTACK (4 frames — crisp windup/strike/follow/recover, VFX-free) ---
     if cfg["pose2_is_cast"]:
         up_atk, lo_atk = _segment_upper_lower(s_walk, sr)
-        f_wind = _compose_articulated(up_i, lo_i, upper_dx=-4, upper_dy=2, upper_rot=14.0, lower_scale_x=1.06, lower_scale_y=0.94, global_dx=-4)
-        f_hit = _compose_articulated(up_atk, lo_atk, upper_dx=4, upper_dy=-1, upper_rot=-12.0, lower_scale_x=1.08, lower_scale_y=0.96, global_dx=4)
-        f_follow = _compose_articulated(up_atk, lo_atk, upper_dx=6, upper_dy=0, upper_rot=-16.0, lower_scale_x=1.10, lower_scale_y=0.94, global_dx=6)
+        f_wind = _compose_articulated(up_i, lo_i, upper_dx=-4, upper_dy=2, upper_rot=14.0, lower_scale_x=1.05, lower_scale_y=0.95, global_dx=-4)
+        f_hit = _compose_articulated(up_atk, lo_atk, upper_dx=4, upper_dy=-1, upper_rot=-12.0, lower_scale_x=1.06, lower_scale_y=0.96, global_dx=4)
+        f_follow = _compose_articulated(up_atk, lo_atk, upper_dx=6, upper_dy=0, upper_rot=-16.0, lower_scale_x=1.08, lower_scale_y=0.95, global_dx=6)
         f_rec = _compose_articulated(up_i, lo_i, upper_dx=2, upper_dy=1, upper_rot=-4.0, lower_scale_x=1.02, lower_scale_y=0.98, global_dx=2)
     else:
         up_a, lo_a = _segment_upper_lower(s_third, sr)
-        f_wind = _compose_articulated(up_i, lo_i, upper_dx=-4, upper_dy=2, upper_rot=15.0, lower_scale_x=1.06, lower_scale_y=0.94, global_dx=-5)
-        f_hit = _place_on_cell(s_third, cx=64, foot_y=118, dx=2, dy=0)
+        f_wind = _compose_articulated(up_i, lo_i, upper_dx=-4, upper_dy=2, upper_rot=15.0, lower_scale_x=1.05, lower_scale_y=0.95, global_dx=-5)
+        f_hit = _place_on_cell(s_third, cx=64, foot_y=114, dx=2, dy=0)
         f_follow = _compose_articulated(up_a, lo_a, upper_dx=3, upper_dy=1, upper_rot=-7.5, lower_scale_x=1.04, lower_scale_y=0.96, global_dx=4)
         f_rec = _compose_articulated(up_i, lo_i, upper_dx=2, upper_dy=1, upper_rot=-4.5, lower_scale_x=1.02, lower_scale_y=0.98, global_dx=1)
 
     for col, cell in enumerate((f_wind, f_hit, f_follow, f_rec)):
-        cell = _draw_attack_fx(cell, palette, col, style, cfg["windup_spark"])
-        sheet.paste(cell, (col * 128, 256))
+        sheet.paste(_enforce_safe_margin(cell), (col * 128, 256))
 
-    # --- ROW 3: CAST (4 frames) ---
-    if cfg["pose2_is_cast"]:
+    # --- ROW 3: CAST (4 frames — dynamic hero-specific VFX-free skill poses!) ---
+    if hero_id == "sylvan_ranger":
+        # Skyward Volley Cast: lean back aiming up -> full skyward draw -> release recoil -> settle
+        up_c, lo_c = _segment_upper_lower(s_third, sr)
+        c_frames = [
+            _compose_articulated(up_c, lo_c, upper_dx=-3, upper_dy=1, upper_rot=-12.0, lower_scale_x=1.04, lower_scale_y=0.96, global_dx=-2),
+            _compose_articulated(up_c, lo_c, upper_dx=-5, upper_dy=-2, upper_rot=-22.0, lower_scale_x=1.06, lower_scale_y=0.94, global_dx=-3),
+            _compose_articulated(up_c, lo_c, upper_dx=-1, upper_dy=-1, upper_rot=-9.0, lower_scale_x=1.02, lower_scale_y=0.98, global_dx=1),
+            _compose_articulated(up_i, lo_i, upper_dx=1, upper_dy=1, upper_rot=3.0, lower_scale_x=1.01, lower_scale_y=0.99),
+        ]
+    elif hero_id == "frost_stalker":
+        # Agile Blink-Dash Strike: deep crouch -> rapid forward dash -> twin-dagger lunge -> landing poise
+        up_c, lo_c = _segment_upper_lower(s_third, sr)
+        c_frames = [
+            _compose_articulated(up_i, lo_i, upper_dx=-4, upper_dy=4, upper_rot=14.0, lower_scale_x=1.08, lower_scale_y=0.90, global_dx=-5),
+            _compose_articulated(up_w, lo_w, upper_dx=4, upper_dy=-2, upper_rot=-18.0, lower_scale_x=1.06, lower_scale_y=0.95, global_dx=4),
+            _compose_articulated(up_c, lo_c, upper_dx=5, upper_dy=-1, upper_rot=-10.0, lower_scale_x=1.04, lower_scale_y=0.96, global_dx=5),
+            _compose_articulated(up_i, lo_i, upper_dx=1, upper_dy=1, upper_rot=2.5, lower_scale_x=1.02, lower_scale_y=0.98, global_dx=1),
+        ]
+    elif hero_id == "iron_paladin":
+        # Heavy Leap Slam: raise hammer -> mid-air leap -> heavy downward slam -> resolute guard
+        up_c, lo_c = _segment_upper_lower(s_third, sr)
+        c_frames = [
+            _compose_articulated(up_i, lo_i, upper_dx=-3, upper_dy=2, upper_rot=16.0, lower_scale_x=1.06, lower_scale_y=0.93, global_dx=-2),
+            _compose_articulated(up_i, lo_i, upper_dx=1, upper_dy=-6, upper_rot=8.0, lower_scale_x=0.96, lower_scale_y=1.04, lower_dy=-5),
+            _compose_articulated(up_c, lo_c, upper_dx=3, upper_dy=2, upper_rot=-8.0, lower_scale_x=1.07, lower_scale_y=0.93, global_dx=2),
+            _compose_articulated(up_i, lo_i, upper_dx=0, upper_dy=0, upper_rot=-2.5, lower_scale_x=1.01, lower_scale_y=0.99),
+        ]
+    elif cfg["pose2_is_cast"]:
+        # Runebreaker: pure arcane channel keeping crystal staff in ALL 4 frames (zero red fire/detached orb)
         up_c, lo_c = _segment_upper_lower(s_third, sr - 0.02)
         c_frames = [
-            _compose_articulated(up_i, lo_i, upper_dx=0, upper_dy=2, upper_rot=7.0, lower_scale_x=1.05, lower_scale_y=0.94),
-            _compose_articulated(up_c, lo_c, upper_dx=0, upper_dy=-2, upper_rot=3.0, lower_scale_x=0.98, lower_scale_y=1.02),
-            _place_on_cell(s_third, cx=64, foot_y=118, dx=0, dy=-2),
-            _compose_articulated(up_i, lo_i, upper_dx=0, upper_dy=0, upper_rot=-2.0, lower_scale_x=1.01, lower_scale_y=1.00),
+            _compose_articulated(up_i, lo_i, upper_dx=-2, upper_dy=2, upper_rot=9.0, lower_scale_x=1.05, lower_scale_y=0.94),
+            _compose_articulated(up_c, lo_c, upper_dx=0, upper_dy=-4, upper_rot=4.0, lower_scale_x=0.97, lower_scale_y=1.03),
+            _place_on_cell(s_third, cx=64, foot_y=114, dx=2, dy=-3),
+            _compose_articulated(up_i, lo_i, upper_dx=1, upper_dy=0, upper_rot=-3.0, lower_scale_x=1.01, lower_scale_y=1.00),
         ]
     else:
+        # Sword Master: clean katana draw -> whirlwind lean -> X-slash follow -> clean sheath recovery (zero mace)
+        up_c, lo_c = _segment_upper_lower(s_third, sr)
         c_frames = [
-            _compose_articulated(up_i, lo_i, upper_dx=-1, upper_dy=3, upper_rot=8.0, lower_scale_x=1.06, lower_scale_y=0.93),
-            _compose_articulated(up_i, lo_i, upper_dx=0, upper_dy=-2, upper_rot=-6.0, lower_scale_x=0.97, lower_scale_y=1.03),
-            _compose_articulated(up_i, lo_i, upper_dx=2, upper_dy=-4, upper_rot=-11.0, lower_scale_x=0.96, lower_scale_y=1.04),
-            _compose_articulated(up_i, lo_i, upper_dx=1, upper_dy=0, upper_rot=-2.0, lower_scale_x=1.01, lower_scale_y=1.00),
+            _compose_articulated(up_i, lo_i, upper_dx=-4, upper_dy=3, upper_rot=14.0, lower_scale_x=1.07, lower_scale_y=0.92, global_dx=-4),
+            _compose_articulated(up_c, lo_c, upper_dx=2, upper_dy=-3, upper_rot=-12.0, lower_scale_x=1.04, lower_scale_y=0.97, global_dx=2),
+            _compose_articulated(up_c, lo_c, upper_dx=5, upper_dy=-1, upper_rot=-18.0, lower_scale_x=1.06, lower_scale_y=0.94, global_dx=5),
+            _compose_articulated(up_i, lo_i, upper_dx=1, upper_dy=0, upper_rot=-3.0, lower_scale_x=1.01, lower_scale_y=1.00),
         ]
 
     for col, cell in enumerate(c_frames):
-        cell = _draw_cast_sigil(cell, palette, col, behind=True)
-        cell = _draw_cast_sigil(cell, palette, col, behind=False)
-        sheet.paste(cell, (col * 128, 384))
+        sheet.paste(_enforce_safe_margin(cell), (col * 128, 384))
 
     return sheet
 

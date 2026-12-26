@@ -21,6 +21,10 @@ var _active_count: int = 0
 var _spawning: bool = false
 var _paused_for_flow: bool = false
 var _spawn_run_id: int = 0
+var _pending_queue: PackedStringArray = PackedStringArray()
+var _pending_idx: int = 0
+var _pending_hp_mult: float = 1.0
+var _spawn_timer: float = 0.0
 
 
 func _ready() -> void:
@@ -45,6 +49,9 @@ func start_stage(p_stage_idx: int, endless_mode: bool = false) -> void:
 func clear_all_enemies() -> void:
 	_spawn_run_id += 1
 	_spawning = false
+	_pending_queue = PackedStringArray()
+	_pending_idx = 0
+	_spawn_timer = 0.0
 	_active_count = 0
 	if enemies_parent != null:
 		for child in enemies_parent.get_children():
@@ -97,17 +104,37 @@ func _build_wave_queue(wave_idx: int) -> PackedStringArray:
 
 
 func _spawn_sequence(queue: PackedStringArray, hp_mult: float) -> void:
-	var run_id: int = _spawn_run_id
+	_pending_queue = queue
+	_pending_idx = 0
+	_pending_hp_mult = hp_mult
+	_spawn_timer = 0.0
+	if queue.is_empty():
+		_spawning = false
+		_check_wave_done()
+		return
 	_spawning = true
-	for id_str in queue:
-		if not is_inside_tree() or run_id != _spawn_run_id:
-			return
-		_spawn_enemy(StringName(id_str), hp_mult)
-		await get_tree().create_timer(0.45).timeout
-		if not is_inside_tree() or run_id != _spawn_run_id:
-			return
-	_spawning = false
-	_check_wave_done()
+	_spawn_enemy(StringName(_pending_queue[_pending_idx]), _pending_hp_mult)
+	_pending_idx += 1
+	if _pending_idx >= _pending_queue.size():
+		_spawning = false
+		_check_wave_done()
+	else:
+		_spawn_timer = 0.45
+
+
+func _process(delta: float) -> void:
+	if not _spawning or _paused_for_flow or not is_inside_tree():
+		return
+	_spawn_timer -= delta
+	if _spawn_timer > 0.0:
+		return
+	if _pending_idx < _pending_queue.size():
+		_spawn_enemy(StringName(_pending_queue[_pending_idx]), _pending_hp_mult)
+		_pending_idx += 1
+		_spawn_timer = 0.45
+	if _pending_idx >= _pending_queue.size():
+		_spawning = false
+		_check_wave_done()
 
 
 func _spawn_enemy(id: StringName, hp_mult: float) -> void:

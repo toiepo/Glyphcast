@@ -112,14 +112,14 @@ func _build_gate_modal() -> void:
 	_enter_btn.custom_minimum_size = Vector2(0, 28)
 	_enter_btn.add_theme_font_size_override("font_size", 9)
 	PixelUiTheme.style_button(_enter_btn, "teal")
-	_enter_btn.pressed.connect(func(): GameState.start_in_endless = false; get_tree().change_scene_to_file("res://scenes/main/combat_scene.tscn"))
+	_enter_btn.pressed.connect(func(): GameState.start_in_endless = false; get_tree().call_deferred("change_scene_to_file", "res://scenes/main/combat_scene.tscn"))
 	v.add_child(_enter_btn)
 
 	_endless_btn = Button.new()
 	_endless_btn.custom_minimum_size = Vector2(0, 25)
 	_endless_btn.add_theme_font_size_override("font_size", 8)
 	PixelUiTheme.style_button(_endless_btn, "gold")
-	_endless_btn.pressed.connect(func(): GameState.start_in_endless = true; get_tree().change_scene_to_file("res://scenes/main/combat_scene.tscn"))
+	_endless_btn.pressed.connect(func(): GameState.start_in_endless = true; get_tree().call_deferred("change_scene_to_file", "res://scenes/main/combat_scene.tscn"))
 	v.add_child(_endless_btn)
 
 	var close_btn := Button.new()

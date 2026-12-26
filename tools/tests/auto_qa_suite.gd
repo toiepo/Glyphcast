@@ -1120,14 +1120,34 @@ func _suite_6_v4_orbs_combo_attacks_biomes_and_bgm() -> void:
 	gold_orb.collect(cc.player)
 	_assert(GameState.gold == g_before + 11, "Gold orb applies +10%% combo bonus at >=10 combo")
 
-	# All 5 hero basic attack patterns
+	# All 5 hero basic attack patterns (3 Melee + 2 Ranged)
+	var atk_helper: GDScript = cc.player.get_script().get_script_constant_map()["_Atk"]
 	for hid in GameState.hero_order:
 		for ch in cc.projectiles_root.get_children(): ch.queue_free()
+		for ch in cc.vfx_root.get_children(): ch.queue_free()
 		await get_tree().process_frame
 		GameState.select_hero(hid)
-		var combo_arg: int = 3 if hid == &"sword_master" else 1
-		cc.player.get_script().get_script_constant_map()["_Atk"].fire_auto_attack(cc.player, null, combo_arg)
-		_assert(cc.projectiles_root.get_child_count() >= 1, "Hero %s basic attack spawns projectile/wave" % String(hid))
+		var rng: float = atk_helper.get_auto_range(hid)
+		if hid == &"runebreaker" or hid == &"sylvan_ranger":
+			_assert(rng >= 160.0, "Ranged hero %s keeps long auto range (%.0f)" % [String(hid), rng])
+			atk_helper.fire_auto_attack(cc.player, null, 1)
+			_assert(cc.projectiles_root.get_child_count() >= 1, "Ranged hero %s spawns projectile" % String(hid))
+		else:
+			_assert(rng <= 68.0, "Melee hero %s uses close auto range (%.0f)" % [String(hid), rng])
+			cc.player.global_position = Vector2(200, 140)
+			var e_near: EnemyBase = _spawn_enemy(cc, "res://resources/enemies/goblin_swarmer.tres", Vector2(236, 140), 10.0)
+			var e_far: EnemyBase = _spawn_enemy(cc, "res://resources/enemies/goblin_swarmer.tres", Vector2(345, 140), 10.0)
+			var near_hp0: float = e_near.hp
+			var far_hp0: float = e_far.hp
+			atk_helper.fire_auto_attack(cc.player, e_near, 1)
+			_assert(cc.projectiles_root.get_child_count() == 0, "Melee hero %s spawns 0 projectiles on basic hit 1" % String(hid))
+			_assert(cc.vfx_root.get_child_count() >= 1, "Melee hero %s spawns slash arc VFX" % String(hid))
+			_assert(e_near.hp < near_hp0, "Melee hero %s damages nearby enemy" % String(hid))
+			_assert(is_equal_approx(e_far.hp, far_hp0), "Melee hero %s does not hit far enemy" % String(hid))
+			if hid == &"sword_master":
+				atk_helper.fire_auto_attack(cc.player, e_near, 3)
+				_assert(cc.projectiles_root.get_child_count() >= 1, "Sword Master combo 3 launches SwordQiWave")
+			e_near.queue_free(); e_far.queue_free()
 
 	cc.arena_renderer.set_biome_for_stage(1, false); _assert(cc.arena_renderer.biome_id == 0, "Stage 1 uses Biome 0")
 	cc.arena_renderer.set_biome_for_stage(5, false); _assert(cc.arena_renderer.biome_id == 1, "Stage 5 uses Biome 1")

@@ -178,4 +178,4 @@ func _on_player_died() -> void:
 func go_home() -> void:
 	if sync_scheduler != null: sync_scheduler.cancel_all()
 	Engine.time_scale = 1.0; get_tree().paused = false; SaveManager.save_now()
-	get_tree().change_scene_to_file("res://scenes/main/main_menu.tscn")
+	get_tree().call_deferred("change_scene_to_file", "res://scenes/main/main_menu.tscn")
