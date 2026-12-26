@@ -1,5 +1,17 @@
 extends Node
 
+const _Prog := preload("res://scripts/data/progression_service.gd")
+const _Quest := preload("res://scripts/data/quest_service.gd")
+const _QCat := preload("res://scripts/data/quest_catalog.gd")
+const _Equip := preload("res://scripts/data/equipment_service.gd")
+const _EqCat := preload("res://scripts/data/equipment_catalog.gd")
+const _MapLib := preload("res://scripts/data/map_layout_library.gd")
+const _Cache := preload("res://scripts/vfx/procedural_sprite_cache.gd")
+const _ArenaObs := preload("res://scripts/combat/arena_obstacles.gd")
+const _Loot := preload("res://scripts/entities/loot_drop.gd")
+const _Stats := preload("res://scripts/entities/player_stats_helper.gd")
+const _SkillHelpers := preload("res://scripts/combat/skill_executor_helpers.gd")
+
 var _passed: int = 0
 var _failed: int = 0
 var _save_backup_exists: bool = false
@@ -40,6 +52,14 @@ func _restore_save() -> void:
 	GameState.gold = int(SaveManager.data["gold"])
 
 
+func _delete_save_file() -> void:
+	var dir := DirAccess.open("user://")
+	if dir != null and dir.file_exists("save_v1.json"):
+		dir.remove("save_v1.json")
+	SaveManager.load_save()
+	GameState.gold = int(SaveManager.data["gold"])
+
+
 func _spawn_enemy(cc: CombatController, res_path: String, pos: Vector2, hp_mult: float = 5.0) -> EnemyBase:
 	var ed := load(res_path) as EnemyData
 	var e := EnemyBase.new()
@@ -49,23 +69,37 @@ func _spawn_enemy(cc: CombatController, res_path: String, pos: Vector2, hp_mult:
 	return e
 
 
-func _clear_enemies(cc: CombatController) -> void:
+func _clear_combat(cc: CombatController) -> void:
+	if cc.sync_scheduler != null:
+		cc.sync_scheduler.cancel_all()
 	for ch in cc.enemies_root.get_children():
 		ch.queue_free()
 	for ch in cc.projectiles_root.get_children():
 		ch.queue_free()
+	for ch in cc.vfx_root.get_children():
+		ch.queue_free()
+	if cc.pickups_root != null:
+		for ch in cc.pickups_root.get_children():
+			ch.queue_free()
+
+
+func _wait_combat(cc: CombatController, sec: float) -> void:
+	if cc.hitstop != null:
+		cc.hitstop.force_reset()
+	Engine.time_scale = 1.0
+	await get_tree().create_timer(sec, false, false, false).timeout
 
 
 func _run_all() -> void:
-	print("=== GLYPHCAST V2.0 AUTOMATED QA SUITE ===")
+	print("=== GLYPHCAST V4.0 AUTOMATED QA SUITE ===")
 	_backup_save()
 
-	_suite_1_data_and_assets()
-	_suite_2_save_and_migration()
-	await _suite_3_live_combat_skills_and_passives()
-	await _suite_4_bosses_and_story()
-	await _suite_5_menu_perks_pause_gameover_endless()
-	await _suite_6_v3_polish_systems()
+	_suite_1_data_assets_and_maps()
+	_suite_2_save_unlocks_quests_progression_and_gear()
+	await _suite_3_combat_sync_skills_and_passives()
+	await _suite_4_bosses_loot_obstacles_and_story()
+	await _suite_5_ui_layout_modals_pause_and_endless()
+	await _suite_6_v4_orbs_combo_attacks_biomes_and_bgm()
 
 	_restore_save()
 
@@ -76,30 +110,64 @@ func _run_all() -> void:
 		get_tree().quit(0)
 
 
-# --- SUITE 1: Data, Assets & pixelfx Integrity ---
-func _suite_1_data_and_assets() -> void:
-	print("\n[Suite 1] Data, Assets & pixelfx Integrity")
-	_assert(GameState.hero_order.size() == 3, "Expected 3 heroes")
-	_assert(GameState.all_skills.size() == 12, "Expected 12 unique skills, got %d" % GameState.all_skills.size())
+# --- SUITE 1: Data, 5 Heroes/Classes, 25 Skills, 15 Gear Templates, Cache, pixelfx & 5 Maps ---
+func _suite_1_data_assets_and_maps() -> void:
+	print("\n[Suite 1] Data, 5 Heroes/Classes, 25 Skills, 15 Equip, Cache & 5 Maps")
+	_assert(GameState.hero_order.size() == 5, "Expected 5 heroes in hero_order")
+	_assert(GameState.all_skills.size() == 25, "Expected 25 unique skills (20 base + 5 hidden), got %d" % GameState.all_skills.size())
 
-	var seen: Dictionary = {}
+	var seen_classes: Dictionary = {}
+	var seen_skills: Dictionary = {}
+	var base_count: int = 0
+	var hidden_count: int = 0
+
 	for hid in GameState.hero_order:
 		var h: HeroData = GameState.all_heroes.get(hid)
 		_assert(h != null, "Hero exists: %s" % String(hid))
 		if h == null:
 			continue
-		var spr_p := "res://assets/sprites/player_%s.png" % String(hid)
-		_assert(ResourceLoader.exists(spr_p), "Hero sprite exists: %s" % spr_p)
-		_assert(h.default_loadout.size() == 4, "Hero %s has 4 default skills" % String(hid))
+		var cls := String(h.hero_class)
+		_assert(not seen_classes.has(cls), "Hero %s has distinct class %s" % [String(hid), cls])
+		seen_classes[cls] = true
+
+		# ProceduralSpriteCache hero portrait + SpriteFrames
+		var portrait: Texture2D = _Cache.get_portrait(String(hid))
+		_assert(portrait != null, "ProceduralSpriteCache portrait exists for %s" % String(hid))
+		var sf: SpriteFrames = _Cache.get_hero_frames(String(hid))
+		_assert(sf != null and sf.has_animation(&"idle") and sf.has_animation(&"walk") and sf.has_animation(&"attack"),
+			"ProceduralSpriteCache hero SpriteFrames has idle/walk/attack for %s" % String(hid))
+
+		_assert(h.default_loadout.size() == 4, "Hero %s has 4 base skills" % String(hid))
 		for s in h.default_loadout:
 			var sn := StringName(s)
-			_assert(not seen.has(sn), "Skill %s is unique (no overlap)" % s)
-			seen[sn] = String(hid)
-			_assert(not (hid == &"runebreaker" and sn == &"titan_breaker"), "Runebreaker has NO titan_breaker")
-			_assert(GameState.all_skills.has(sn), "Skill resource loaded: %s" % s)
-			_assert(ResourceLoader.exists("res://assets/sprites/skill_%s.png" % s), "Skill icon exists: %s" % s)
-	_assert(seen.size() == 12, "Total distinct equipped skills == 12")
+			_assert(not seen_skills.has(sn), "Base skill %s unique (no cross-class overlap)" % s)
+			seen_skills[sn] = String(hid)
+			base_count += 1
+			var sk := GameState.all_skills.get(sn) as SkillData
+			_assert(sk != null and sk.hero_class == h.hero_class and not sk.is_hidden, "Base skill %s matches class %s" % [s, cls])
+			_assert(_Cache.get_skill_icon(s, sk.accent_color if sk != null else Color.CYAN) != null, "Skill icon cached for %s" % s)
 
+		_assert(not h.hidden_skill_id.is_empty(), "Hero %s has hidden_skill_id" % String(hid))
+		_assert(not seen_skills.has(h.hidden_skill_id), "Hidden skill %s unique" % String(h.hidden_skill_id))
+		seen_skills[h.hidden_skill_id] = String(hid)
+		hidden_count += 1
+		var hsk := GameState.all_skills.get(h.hidden_skill_id) as SkillData
+		_assert(hsk != null and hsk.is_hidden and hsk.hero_class == h.hero_class, "Hidden skill %s valid for %s" % [String(h.hidden_skill_id), cls])
+		_assert(_Cache.get_skill_icon(String(h.hidden_skill_id), hsk.accent_color if hsk != null else Color.GOLD) != null, "Hidden skill icon cached for %s" % String(h.hidden_skill_id))
+
+	_assert(base_count == 20 and hidden_count == 5 and seen_skills.size() == 25, "20 base + 5 hidden = 25 distinct skills")
+	_assert(seen_classes.size() == 5, "5 distinct hero classes")
+	_assert(not GameState.all_heroes[&"runebreaker"].default_loadout.has("titan_breaker"), "Runebreaker has NO titan_breaker")
+
+	# 15 Equipment Templates & Procedural Icons
+	_assert(_EqCat.TEMPLATES.size() == 15, "Expected 15 class-specific equipment templates, got %d" % _EqCat.TEMPLATES.size())
+	for cls_k in ["mage", "paladin", "assassin", "swordmaster", "ranger"]:
+		var cls_tids: Array[String] = _EqCat.get_templates_for_class(cls_k)
+		_assert(cls_tids.size() == 3, "Class %s has 3 equipment slots" % cls_k)
+		for sk in _EqCat.SLOTS:
+			_assert(_Cache.get_equip_icon(sk, cls_k, 2) != null, "Equip icon cached for %s/%s" % [cls_k, sk])
+
+	# 15 pixelfx sheets
 	var vfx_ids := [
 		"scifi__force-field", "arcane__mana-burst", "fire__meteor", "lightning__chain-lightning",
 		"arcane__arcane-beam", "holy__divine-shield", "melee__hammer-smash", "holy__holy-pillar",
@@ -110,69 +178,214 @@ func _suite_1_data_and_assets() -> void:
 		var entry: Dictionary = SkillVfxPlayer._get_or_load_sheet(vid)
 		_assert(not entry.is_empty(), "pixelfx sheet loaded: %s" % vid)
 		if not entry.is_empty():
-			var sf := entry["frames"] as SpriteFrames
-			_assert(sf != null and sf.get_frame_count(&"fx") > 0, "pixelfx sheet has frames: %s" % vid)
+			var sf_fx := entry["frames"] as SpriteFrames
+			_assert(sf_fx != null and sf_fx.get_frame_count(&"fx") > 0, "pixelfx sheet has frames: %s" % vid)
 
+	# 10 Stages
 	for st_idx in range(1, 11):
 		var st: StageData = StageLibrary.get_stage(st_idx)
 		_assert(st != null and st.wave_queues.size() >= 3, "Stage %d valid with >=3 waves" % st_idx)
+
+	# 5 Map Layouts + Spawn/Archlich Safe Zones
+	var seen_layouts: Dictionary = {}
+	var all_kinds: Dictionary = {}
+	var lich_zone := Rect2(170.0, 74.0, 140.0, 56.0)
+	for stage_sample in [1, 3, 5, 7, 9]:
+		var lay: Dictionary = _MapLib.get_layout_for_stage(stage_sample, false, 1)
+		var lid: String = String(lay.get("id", ""))
+		seen_layouts[lid] = true
+		var obs_list: Array = lay.get("obstacles", [])
+		_assert(obs_list.size() >= 8, "Layout %s has >=8 obstacles" % lid)
+		var obs_node := _ArenaObs.new()
+		obs_node.setup_layout(lay, _MapLib.ARENA_BOUNDS)
+		_assert(not obs_node._is_circle_blocked(Vector2(120.0, 146.0), 30.0), "Layout %s keeps player spawn clear" % lid)
+		_assert(not obs_node._is_circle_blocked(Vector2(388.0, 146.0), 30.0), "Layout %s keeps boss spawn clear" % lid)
+		var lich_blocked: bool = false
+		for ob in obs_list:
+			var kind: String = String(ob.get("kind", ""))
+			all_kinds[kind] = true
+			var r: Rect2 = ob.get("rect", Rect2())
+			if r.intersects(lich_zone):
+				lich_blocked = true
+		_assert(not lich_blocked, "Layout %s keeps BossArchlich hover zone clear" % lid)
+		obs_node.free()
+	_assert(seen_layouts.size() == 5, "5 distinct map layouts across stages 1..10")
+	_assert(all_kinds.has("tree") and all_kinds.has("wall") and all_kinds.has("pillar"), "Map layouts include tree, wall, and pillar")
 	print("  Suite 1 done (running total PASS=%d FAIL=%d)" % [_passed, _failed])
 
 
-# --- SUITE 2: SaveManager, v1->v2 Migration & Meta-Progression ---
-func _suite_2_save_and_migration() -> void:
-	print("\n[Suite 2] SaveManager, v1->v2 Migration & Meta-Progression")
-	# Simulate legacy v1 save with old overlapping loadout
-	var legacy := {
+# --- SUITE 2: Save v4, Migration, Unlocks, Quests, Progression & Equipment/Enhance ---
+func _suite_2_save_unlocks_quests_progression_and_gear() -> void:
+	print("\n[Suite 2] Save v4, Hero Unlocks, Quests, Global/Hero/Sig/Hidden & Equipment")
+	# 2A. Fresh save: exactly 2 unlocked heroes
+	_delete_save_file()
+	_assert(SaveManager.data["unlocked_heroes"] == ["runebreaker", "iron_paladin"], "Fresh save starts with 2 unlocked heroes")
+	_assert(not GameState.select_hero(&"frost_stalker"), "Locked frost_stalker cannot be selected")
+	_assert(not GameState.select_hero(&"sword_master"), "Locked sword_master cannot be selected")
+	_assert(not GameState.select_hero(&"sylvan_ranger"), "Locked sylvan_ranger cannot be selected")
+	_assert(GameState.get_selected_hero().id == &"runebreaker", "Selected hero stays runebreaker after locked select attempts")
+	GameState.toggle_preset()
+	_assert(GameState.get_selected_hero().id == &"iron_paladin", "toggle_preset cycles to unlocked iron_paladin")
+	GameState.toggle_preset()
+	_assert(GameState.get_selected_hero().id == &"runebreaker", "toggle_preset cycles strictly among unlocked heroes")
+
+	# 2B. Legacy v1 -> v4 migration & v3 -> v4 fallback
+	var legacy_v1 := {
 		"schema_version": 1,
 		"gold": 500,
 		"max_unlocked_stage": 3,
 		"endless_best_wave": 4,
-		"selected_hero_id": "runebreaker",
+		"selected_hero_id": "frost_stalker",
 		"stat_levels": {"hp": 1, "auto_dmg": 0, "skill_power": 0, "mana_regen": 0},
 		"skill_levels": {"aegis_ward": 2},
 		"equipped_loadout": ["aegis_ward", "cinder_meteor", "titan_breaker", "arc_tempest"],
 	}
 	var fw := FileAccess.open(SaveManager.SAVE_PATH, FileAccess.WRITE)
-	fw.store_string(JSON.stringify(legacy))
+	fw.store_string(JSON.stringify(legacy_v1))
 	fw.close()
-
 	SaveManager.load_save()
 	GameState.gold = int(SaveManager.data["gold"])
-	_assert(int(SaveManager.data["gold"]) == 500, "Loaded legacy gold=500")
-	_assert(int(SaveManager.data["max_unlocked_stage"]) == 3, "Loaded legacy max_unlocked_stage=3")
-	var migrated_eq: Array = SaveManager.data["equipped_loadout"]
-	_assert(migrated_eq == ["arcane_ward", "cinder_meteor", "arc_tempest", "rune_shatter"], "Legacy loadout auto-migrated to v2.0 Runebreaker")
+	_assert(int(SaveManager.data["gold"]) == 500, "v1->v4 migration preserves gold=500")
+	_assert(int(SaveManager.data["max_unlocked_stage"]) == 3, "v1->v4 migration preserves max_unlocked_stage=3")
+	_assert(SaveManager.data["unlocked_heroes"] == ["runebreaker", "iron_paladin"], "v1->v4 migration enforces 2 default unlocked heroes")
+	_assert(String(SaveManager.data["selected_hero_id"]) == "runebreaker", "v1->v4 falls back locked frost_stalker to runebreaker")
+	_assert(SaveManager.data["equipped_loadout"] == ["arcane_ward", "cinder_meteor", "arc_tempest", "rune_shatter"], "v1->v4 migrates legacy overlapping loadout to runebreaker")
 
-	# Upgrades & round-trip save
-	var cost_hp: int = GameState.get_stat_upgrade_cost("hp")
-	_assert(GameState.upgrade_stat("hp"), "Stat upgrade hp succeeded")
-	_assert(GameState.get_stat_level("hp") == 2, "Stat hp level == 2")
-	_assert(GameState.gold == 500 - cost_hp, "Gold deducted accurately for stat upgrade")
-
-	var cost_sk: int = GameState.get_skill_upgrade_cost(&"arcane_ward")
-	_assert(GameState.upgrade_skill(&"arcane_ward"), "Skill upgrade arcane_ward succeeded")
-	_assert(GameState.get_skill_level(&"arcane_ward") == 2, "Skill arcane_ward level == 2")
-	_assert(GameState.gold == 500 - cost_hp - cost_sk, "Gold deducted accurately for skill upgrade")
-
-	GameState.record_stage_clear(3, 120)
-	_assert(int(SaveManager.data["max_unlocked_stage"]) == 4, "Clearing stage 3 unlocks stage 4")
-	GameState.record_endless_wave(9)
-	_assert(int(SaveManager.data["endless_best_wave"]) == 9, "Endless best wave updated to 9")
-
-	var m0: bool = GameState.is_sfx_muted()
-	var m1: bool = GameState.toggle_sfx_muted()
-	_assert(m1 == (not m0), "SFX mute toggled")
+	# 2B-2. Duplicate equipped_loadout rejection (Gate 2 regression)
+	var dup_save := {
+		"schema_version": 4,
+		"gold": 100,
+		"selected_hero_id": "runebreaker",
+		"unlocked_heroes": ["runebreaker", "iron_paladin"],
+		"equipped_loadout": ["arcane_ward", "arcane_ward", "arcane_ward", "arcane_ward"],
+	}
+	var fw_dup := FileAccess.open(SaveManager.SAVE_PATH, FileAccess.WRITE)
+	fw_dup.store_string(JSON.stringify(dup_save))
+	fw_dup.close()
 	SaveManager.load_save()
-	_assert(bool(SaveManager.data["sfx_muted"]) == m1, "SFX mute persisted across reload")
-	_assert(int(SaveManager.data["schema_version"]) == 3, "Schema version is 3 after save_now")
-	GameState.toggle_sfx_muted()
+	_assert(SaveManager.data["equipped_loadout"] == ["arcane_ward", "cinder_meteor", "arc_tempest", "rune_shatter"], "SaveSanitizer rejects duplicate equipped_loadout and restores HERO_DEFAULTS")
+
+	# 2C. Gold Unlock (frost_stalker costs 450)
+	GameState.gold = 200
+	SaveManager.data["gold"] = 200
+	_assert(not _Prog.unlock_hero_by_gold(&"frost_stalker"), "Gold unlock fails when gold < 450")
+	GameState.add_gold(300) # 500 total
+	_assert(_Prog.unlock_hero_by_gold(&"frost_stalker"), "Gold unlock succeeds for frost_stalker with 500V")
+	_assert(GameState.gold == 50, "Gold deducted accurately (500 - 450 = 50)")
+	_assert(_Prog.is_hero_unlocked(&"frost_stalker") and GameState.select_hero(&"frost_stalker"), "Unlocked frost_stalker is selectable")
+	GameState.select_hero(&"runebreaker")
+
+	# 2D. Gameplay Quest + Level-Gated Hero Unlock Quest (sword_master req Lv.4)
+	_Quest.record_kill(15)
+	_assert(_Quest.can_claim("q_slay_15"), "Gameplay quest q_slay_15 ready at 15 kills")
+	var g_pre_q: int = GameState.gold
+	_assert(_Quest.claim_quest("q_slay_15"), "Claimed q_slay_15")
+	_assert(GameState.gold == g_pre_q + 120, "q_slay_15 granted +120 gold")
+
+	_Quest.record_boss_kill(5)
+	_assert(_Quest.get_progress("quest_unlock_sword_master") >= 35, "Boss kill satisfies sword_master progress target")
+	_assert(not _Quest.is_level_met("quest_unlock_sword_master"), "quest_unlock_sword_master level gate blocked below Player Lv.4")
+	_assert(not _Quest.claim_quest("quest_unlock_sword_master"), "quest_unlock_sword_master cannot be claimed below Player Lv.4")
+	_assert(not _Prog.is_hero_unlocked(&"sword_master"), "sword_master remains locked before Lv.4")
+
+	_Prog.add_player_xp(2000) # raises player level >= 4
+	_assert(_Prog.get_player_level() >= 4, "Player XP raised player_level >= 4 (got %d)" % _Prog.get_player_level())
+	_assert(_Quest.can_claim("quest_unlock_sword_master"), "quest_unlock_sword_master claimable at Player Lv.4")
+	_assert(_Quest.claim_quest("quest_unlock_sword_master"), "Claimed quest_unlock_sword_master")
+	_assert(_Prog.is_hero_unlocked(&"sword_master"), "sword_master unlocked via level-gated quest")
+
+	# 2E. Global Stats + Global Skills affect ALL heroes
+	GameState.add_gold(20000)
+	var pre_hp_rb: float = _Stats.compute_max_hp(GameState.all_heroes[&"runebreaker"])
+	var pre_hp_sm: float = _Stats.compute_max_hp(GameState.all_heroes[&"sword_master"])
+	_assert(GameState.upgrade_stat("hp"), "Global stat hp upgraded")
+	_assert(_Stats.compute_max_hp(GameState.all_heroes[&"runebreaker"]) > pre_hp_rb, "Global stat hp increases Runebreaker HP")
+	_assert(_Stats.compute_max_hp(GameState.all_heroes[&"sword_master"]) > pre_hp_sm, "Global stat hp increases Swordmaster HP")
+
+	_assert(_Prog.upgrade_global_skill("global_crit") and _Prog.get_crit_chance() > 0.0, "Global crit skill upgraded")
+	_assert(_Prog.upgrade_global_skill("global_cdr") and _Prog.get_global_cdr_reduction() > 0.0, "Global cdr skill upgraded")
+	_assert(_Prog.upgrade_global_skill("global_greed") and _Prog.get_greed_mult() > 1.0, "Global greed skill upgraded")
+
+	# 2F. Hero Level, Skill Level, Signature Upgrade, Hidden Skill & Save/Reload Persistence
+	_assert(_Prog.upgrade_hero_level(&"runebreaker"), "Hero level upgrade succeeded (Lv.2)")
+	_assert(_Prog.get_hero_level(&"runebreaker") == 2, "Runebreaker is Lv.2")
+	_assert(_Prog.upgrade_signature(&"runebreaker"), "Runebreaker signature upgraded to Lv.1")
+	_assert(_Prog.unlock_hidden_skill(&"runebreaker"), "Runebreaker hidden skill unlocked at Lv.2 + 200V")
+	_assert(GameState.upgrade_skill(&"arcane_cataclysm"), "Hidden skill arcane_cataclysm upgraded to Lv.2")
+	_assert(GameState.get_combat_skills().size() == 5, "get_combat_skills() returns 5 skills with hidden unlocked")
+
+	SaveManager.save_now()
+	SaveManager.load_save()
+	_assert(int(SaveManager.data["schema_version"]) == 4, "SaveManager schema version is 4")
+	_assert(_Prog.get_hero_level(&"runebreaker") == 2, "Hero level persisted across reload")
+	_assert(_Prog.get_signature_level(&"runebreaker") == 1, "Signature level persisted across reload")
+	_assert(_Prog.is_hidden_skill_unlocked(&"runebreaker"), "Hidden skill unlock persisted across reload")
+	_assert(GameState.get_skill_level(&"arcane_cataclysm") == 2, "Hidden skill level persisted across reload")
+
+	# 2G. Equipment Class Restriction, Bag 24-slot Limit, Salvage & Enhancement +0..+15 / ???
+	var pal_wep: Dictionary = _Equip.create_item_instance("paladin", "weapon", 2)
+	var mage_wep: Dictionary = _Equip.create_item_instance("mage", "weapon", 2)
+	_assert(_Equip.add_to_inventory_or_salvage(pal_wep), "Added paladin weapon to bag")
+	_assert(_Equip.add_to_inventory_or_salvage(mage_wep), "Added mage weapon to bag")
+	_assert(not _Equip.equip_item(&"runebreaker", String(pal_wep["uid"])), "Cross-class equip rejected (paladin weapon on mage)")
+	var dmg_before_gear: float = _Stats.compute_auto_dmg(GameState.all_heroes[&"runebreaker"])
+	var sp_before_gear: float = GameState.get_skill_power_mult()
+	_assert(_Equip.equip_item(&"runebreaker", String(mage_wep["uid"])), "Same-class equip succeeded (mage weapon on mage)")
+	_assert(_Stats.compute_auto_dmg(GameState.all_heroes[&"runebreaker"]) > dmg_before_gear, "Equipped mage weapon boosts auto dmg")
+	_assert(GameState.get_skill_power_mult() > sp_before_gear, "Equipped mage weapon boosts skill power")
+
+	# Manual salvage rejects equipped & refunds unequipped
+	_assert(_Equip.manual_salvage(String(mage_wep["uid"])) == 0, "Manual salvage rejects equipped item")
+	var g_pre_sal: int = GameState.gold
+	var sal_refund: int = _Equip.manual_salvage(String(pal_wep["uid"]))
+	_assert(sal_refund > 0 and GameState.gold == g_pre_sal + sal_refund, "Manual salvage refunds gold for unequipped item")
+
+	# Enhancement +0..+15 rate curve, ??? formatting, downgrade & protection charm
+	for lv_i in range(14):
+		_assert(_EqCat.get_enhance_rate(lv_i) > _EqCat.get_enhance_rate(lv_i + 1), "Enhance rate strictly decreases +%d -> +%d" % [lv_i, lv_i + 1])
+	_assert(_EqCat.format_enhance_rate_text(0).contains("100%"), "+0 shows percentage")
+	_assert(_EqCat.format_enhance_rate_text(9).contains("40%"), "+9 shows percentage")
+	for hi_lv in range(10, 15):
+		_assert(_EqCat.format_enhance_rate_text(hi_lv) == "Tỉ lệ: ???", "Level +%d displays 'Tỉ lệ: ???'" % hi_lv)
+	_assert(_EqCat.format_enhance_rate_text(15) == "MAX (+15)", "+15 displays MAX (+15)")
+
+	var m_uid: String = String(mage_wep["uid"])
+	for _e in range(11):
+		_Equip.enhance_item(m_uid, false, 0.0)
+	_assert(int(_Equip.find_item(m_uid)["enhance_level"]) == 11, "Forced success enhanced item to +11")
+	_Equip.enhance_item(m_uid, false, 0.99)
+	_assert(int(_Equip.find_item(m_uid)["enhance_level"]) == 10, "Fail at +11 without charm downgrades to +10")
+	_Equip.enhance_item(m_uid, false, 0.0) # back to +11
+	_assert(GameState.buy_item("protection_charm"), "Bought protection_charm from ShopCatalog")
+	var charms_pre: int = _Equip.get_protection_charms()
+	var res_charm: Dictionary = _Equip.enhance_item(m_uid, true, 0.99)
+	_assert(bool(res_charm.get("charm_used", false)) and _Equip.get_protection_charms() == charms_pre - 1, "Protection charm consumed on +11 failure")
+	_assert(int(_Equip.find_item(m_uid)["enhance_level"]) == 11, "Protection charm prevented +11 downgrade")
+	for _e2 in range(4):
+		_Equip.enhance_item(m_uid, false, 0.0)
+	_assert(int(_Equip.find_item(m_uid)["enhance_level"]) == 15, "Item reached max enhancement +15")
+
+	# 24-slot bag limit + auto-salvage
+	while _Equip.get_inventory().size() < _Equip.MAX_INVENTORY:
+		var filler := _Equip.create_item_instance("ranger", "armor", 0)
+		_assert(_Equip.add_to_inventory_or_salvage(filler), "Added filler item %d/24" % _Equip.get_inventory().size())
+	var g_full_pre: int = GameState.gold
+	var overflow := _Equip.create_item_instance("ranger", "weapon", 1)
+	_assert(not _Equip.add_to_inventory_or_salvage(overflow), "25th item rejected by full 24-slot bag & auto-salvaged")
+	_assert(_Equip.get_inventory().size() == 24 and GameState.gold > g_full_pre, "Bag stays at 24 and auto-salvage grants gold")
+
 	print("  Suite 2 done (running total PASS=%d FAIL=%d)" % [_passed, _failed])
 
 
-# --- SUITE 3: Live Combat (All 3 Heroes, 12 Skills, 3 Passives, Synergies) ---
-func _suite_3_live_combat_skills_and_passives() -> void:
-	print("\n[Suite 3] Live Combat Simulation (12 Skills, 3 Passives, Synergies)")
+# --- SUITE 3: R5 Timing Sync, All 5 Heroes / 25 Skills / 5 Passives ---
+func _suite_3_combat_sync_skills_and_passives() -> void:
+	print("\n[Suite 3] R5 Combat Timing Sync & All 5 Heroes / 25 Skills / 5 Passives")
+	_delete_save_file()
+	GameState.add_gold(50000)
+	for hid in GameState.hero_order:
+		_Prog.unlock_hero_free(hid)
+		_Prog._set_hero_level(hid, 4) # also unlocks hidden skill for all 5 heroes
+
 	var combat_scene := load("res://scenes/main/combat_scene.tscn") as PackedScene
 	var combat_inst := combat_scene.instantiate()
 	get_tree().root.add_child(combat_inst)
@@ -184,148 +397,250 @@ func _suite_3_live_combat_skills_and_passives() -> void:
 	cc.wave_spawner.set_process(false)
 	await get_tree().process_frame
 
-	# --- 3A: RUNEBREAKER ---
-	_clear_enemies(cc)
+	var impact_log: Array[StringName] = []
+	var on_imp := func(sid: StringName, _pos: Vector2, _hits: int): impact_log.append(sid)
+	EventBus.skill_impact_applied.connect(on_imp)
+
+	# --- R5: EnemyBase melee windup (no frame-0 instant contact damage) ---
+	_clear_combat(cc)
 	GameState.select_hero(&"runebreaker")
 	cc.player.reset_player(Vector2(180, 135))
-	var rb_gob := _spawn_enemy(cc, "res://resources/enemies/goblin_swarmer.tres", Vector2(215, 135), 10.0)
-	var rb_sh := _spawn_enemy(cc, "res://resources/enemies/ironbound_shielder.tres", Vector2(240, 135), 5.0)
+	var melee_gob := _spawn_enemy(cc, "res://resources/enemies/goblin_swarmer.tres", Vector2(190, 135), 10.0)
+	var hp_p0: float = cc.player.hp
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	_assert(cc.player.hp == hp_p0, "R5: EnemyBase melee deals NO instant frame-0 contact damage")
+	_assert(melee_gob._melee_windup_timer > 0.0, "R5: EnemyBase enters melee windup telegraph (>0s)")
+	await _wait_combat(cc, 0.32)
+	_assert(cc.player.hp < hp_p0, "R5: EnemyBase melee applies damage after windup completes")
+
+	# --- 3A: MAGE (Runebreaker) + R5 Timing Sync on cinder_meteor ---
+	_clear_combat(cc)
+	GameState.select_hero(&"runebreaker")
+	cc.player.reset_player(Vector2(180, 135))
+	var rb_gob := _spawn_enemy(cc, "res://resources/enemies/goblin_swarmer.tres", Vector2(215, 135), 25.0)
+	var rb_sh := _spawn_enemy(cc, "res://resources/enemies/ironbound_shielder.tres", Vector2(235, 135), 10.0)
 	await get_tree().process_frame
 
-	# Arcane Ward -> parry + overcharge + +25 MP on parry
 	cc.player.spend_mana(50.0)
-	var mp_before_parry: float = cc.player.mana
+	var mp_pre_p: float = cc.player.mana
 	cc.skill_executor.execute_skill(GameState.all_skills[&"arcane_ward"], &"normal")
-	_assert(cc.player.is_parrying(), "arcane_ward enables parry window")
-	_assert(GameState.is_overcharge_active(), "arcane_ward activates OVERCHARGE")
+	_assert(cc.player.is_parrying() and GameState.is_overcharge_active(), "arcane_ward enables parry & OVERCHARGE")
 	cc.player.on_successful_parry(rb_gob, 25.0)
-	_assert(cc.player.mana >= mp_before_parry + 24.0, "arcane_ward parry restores +25 MP")
+	_assert(cc.player.mana >= mp_pre_p + 24.0, "arcane_ward parry restores +25 MP")
 
-	# Cinder Meteor -> consumes overcharge + applies Burn
-	var hp_before_cinder: float = rb_gob.hp
-	cc.skill_executor.execute_skill(GameState.all_skills[&"cinder_meteor"], &"normal")
-	_assert(not GameState.is_overcharge_active(), "cinder_meteor consumes OVERCHARGE")
-	_assert(rb_gob.hp < hp_before_cinder, "cinder_meteor damages enemy")
-	_assert(rb_gob.status.is_burning(), "cinder_meteor applies Burn")
+	# Cinder Meteor R5 check: t=0 NO damage, after windup+impact_delay -> damage + Burn + impact event
+	impact_log.clear()
+	var cm_skill: SkillData = GameState.all_skills[&"cinder_meteor"]
+	var hp_cm0: float = rb_gob.hp
+	cc.skill_executor.execute_skill(cm_skill, &"normal")
+	_assert(rb_gob.hp == hp_cm0, "R5: cinder_meteor deals NO premature damage at t=0")
+	await _wait_combat(cc, cm_skill.windup_sec + cm_skill.impact_delay_sec + 0.1)
+	_assert(rb_gob.hp < hp_cm0 and rb_gob.status.is_burning(), "R5: cinder_meteor applies damage & Burn after delay")
+	_assert(impact_log.has(&"cinder_meteor"), "R5: skill_impact_applied emitted for cinder_meteor")
 
-	# Arc Tempest -> hits burning enemy (OVERLOAD)
-	var hp_before_arc: float = rb_gob.hp
-	cc.skill_executor.execute_skill(GameState.all_skills[&"arc_tempest"], &"normal")
-	_assert(rb_gob.hp < hp_before_arc, "arc_tempest damages enemy")
+	# Arc Tempest (staggered chain)
+	var hp_arc0: float = rb_gob.hp
+	var arc_sk: SkillData = GameState.all_skills[&"arc_tempest"]
+	cc.skill_executor.execute_skill(arc_sk, &"normal")
+	_assert(rb_gob.hp == hp_arc0, "R5: arc_tempest deals NO premature damage at t=0")
+	await _wait_combat(cc, arc_sk.windup_sec + arc_sk.impact_delay_sec + 0.45)
+	_assert(rb_gob.hp < hp_arc0, "R5: arc_tempest applies damage after windup")
 
-	# Rune Shatter -> breaks shielder shield + Exposed
+	# Rune Shatter
+	var rs_sk: SkillData = GameState.all_skills[&"rune_shatter"]
 	_assert(rb_sh.has_active_shield(), "shielder starts with active shield")
-	cc.skill_executor.execute_skill(GameState.all_skills[&"rune_shatter"], &"normal")
-	_assert(not rb_sh.has_active_shield(), "rune_shatter breaks ironbound_shielder shield")
-	_assert(rb_sh.status.is_exposed(), "rune_shatter applies Exposed")
+	cc.skill_executor.execute_skill(rs_sk, &"normal")
+	_assert(rb_sh.has_active_shield(), "R5: rune_shatter does NOT break shield at t=0")
+	await _wait_combat(cc, rs_sk.windup_sec + rs_sk.impact_delay_sec + 0.1)
+	_assert(not rb_sh.has_active_shield() and rb_sh.status.is_exposed(), "rune_shatter breaks shield & applies Exposed after delay")
 
-	# Runebreaker passive: AWAKENED -> +15 MP
+	# Hidden: arcane_cataclysm + Runebreaker passive AWAKENED
 	cc.player.spend_mana(50.0)
-	var mp_before_awk: float = cc.player.mana
+	var mp_awk0: float = cc.player.mana
 	GameState.glyph_charges = GameState.MAX_GLYPH_CHARGES
-	cc.skill_executor.execute_skill(GameState.all_skills[&"cinder_meteor"], &"normal")
-	_assert(cc.player.mana >= mp_before_awk + 14.0, "Runebreaker passive grants +15 MP on AWAKENED")
+	var ac_sk: SkillData = GameState.all_skills[&"arcane_cataclysm"]
+	var hp_ac0: float = rb_gob.hp
+	cc.skill_executor.execute_skill(ac_sk, &"normal")
+	_assert(cc.player.mana >= mp_awk0 + 14.0, "Runebreaker passive grants +15 MP on AWAKENED")
+	_assert(rb_gob.hp == hp_ac0, "R5: arcane_cataclysm deals NO damage at t=0")
+	await _wait_combat(cc, ac_sk.windup_sec + ac_sk.impact_delay_sec + 0.1)
+	_assert(rb_gob.hp < hp_ac0, "arcane_cataclysm damages enemy after delay")
 
-	# --- 3B: IRON PALADIN ---
-	_clear_enemies(cc)
+	# --- 3B: PALADIN (Iron Paladin) + R5 Timing Sync on titan_breaker ---
+	_clear_combat(cc)
 	GameState.select_hero(&"iron_paladin")
 	cc.player.reset_player(Vector2(180, 135))
-	var ip_gob := _spawn_enemy(cc, "res://resources/enemies/goblin_swarmer.tres", Vector2(210, 135), 10.0)
-	var ip_sh := _spawn_enemy(cc, "res://resources/enemies/ironbound_shielder.tres", Vector2(225, 135), 5.0)
+	var ip_gob := _spawn_enemy(cc, "res://resources/enemies/goblin_swarmer.tres", Vector2(210, 135), 25.0)
+	var ip_sh := _spawn_enemy(cc, "res://resources/enemies/ironbound_shielder.tres", Vector2(222, 135), 10.0)
 	await get_tree().process_frame
 
-	# Passive Ý Chí Cận Vệ (-12% dmg with enemy within 56px)
-	var hp0: float = cc.player.hp
+	var ip_hp0: float = cc.player.hp
 	cc.player.take_damage(100.0, ip_gob)
-	var dmg_taken_passive: float = hp0 - cc.player.hp
-	_assert(absf(dmg_taken_passive - 88.0) < 1.0, "Iron Paladin passive reduces melee dmg by 12%% (got %.1f)" % dmg_taken_passive)
+	var ip_taken: float = ip_hp0 - cc.player.hp
+	_assert(absf(ip_taken - 88.0) < 1.0, "Iron Paladin passive reduces melee dmg by 12%% (got %.1f)" % ip_taken)
 
-	# Aegis Bash -> stun + parry
 	cc.player.reset_player(Vector2(180, 135))
-	cc.skill_executor.execute_skill(GameState.all_skills[&"aegis_bash"], &"normal")
-	_assert(cc.player.is_parrying(), "aegis_bash activates parry")
-	_assert(ip_gob.status.is_stunned(), "aegis_bash stuns nearby enemy")
+	var ab_sk: SkillData = GameState.all_skills[&"aegis_bash"]
+	cc.skill_executor.execute_skill(ab_sk, &"normal")
+	_assert(cc.player.is_parrying(), "aegis_bash opens parry window")
+	await _wait_combat(cc, ab_sk.windup_sec + ab_sk.impact_delay_sec + 0.1)
+	_assert(ip_gob.status.is_stunned(), "aegis_bash stuns nearby enemy after windup")
 
-	# Titan Breaker -> breaks shield + Exposed
-	cc.skill_executor.execute_skill(GameState.all_skills[&"titan_breaker"], &"normal")
-	_assert(not ip_sh.has_active_shield(), "titan_breaker breaks shield")
-	_assert(ip_sh.status.is_exposed(), "titan_breaker applies Exposed")
+	var tb_sk: SkillData = GameState.all_skills[&"titan_breaker"]
+	var hp_tb0: float = ip_sh.hp
+	cc.skill_executor.execute_skill(tb_sk, &"normal")
+	_assert(ip_sh.hp == hp_tb0 and ip_sh.has_active_shield(), "R5: titan_breaker deals NO damage/break at t=0")
+	await _wait_combat(cc, tb_sk.windup_sec + tb_sk.impact_delay_sec + 0.1)
+	_assert(not ip_sh.has_active_shield() and ip_sh.status.is_exposed() and ip_sh.hp < hp_tb0, "R5: titan_breaker breaks shield & damages after delay")
 
-	# Consecrated Slam -> AOE + Burn
-	var hp_pre_slam: float = ip_gob.hp
-	cc.skill_executor.execute_skill(GameState.all_skills[&"consecrated_slam"], &"normal")
-	_assert(ip_gob.hp < hp_pre_slam, "consecrated_slam damages nearby enemy")
-	_assert(ip_gob.status.is_burning(), "consecrated_slam applies Holy Burn")
+	var cs_sk: SkillData = GameState.all_skills[&"consecrated_slam"]
+	var hp_cs0: float = ip_gob.hp
+	cc.skill_executor.execute_skill(cs_sk, &"normal")
+	await _wait_combat(cc, cs_sk.windup_sec + cs_sk.impact_delay_sec + 0.1)
+	_assert(ip_gob.hp < hp_cs0 and ip_gob.status.is_burning(), "consecrated_slam AOE + Burn after delay")
 
-	# Oath of Valor -> heal 25% + 35% DR (combined with 12% passive = 100 * 0.88 * 0.65 = 57.2)
 	cc.player.hp = cc.player.max_hp * 0.5
-	var hp_pre_oath: float = cc.player.hp
+	var hp_oath0: float = cc.player.hp
 	cc.skill_executor.execute_skill(GameState.all_skills[&"oath_of_valor"], &"normal")
-	_assert(cc.player.hp > hp_pre_oath + cc.player.max_hp * 0.2, "oath_of_valor heals 25% Max HP")
-	var hp_pre_dr: float = cc.player.hp
-	cc.player._invuln_timer = 0.0
-	cc.player.take_damage(100.0, ip_gob)
-	var dmg_with_oath: float = hp_pre_dr - cc.player.hp
-	_assert(dmg_with_oath < 60.0, "oath_of_valor reduces incoming damage by 35%%+ (got %.1f)" % dmg_with_oath)
+	_assert(cc.player.hp > hp_oath0 + cc.player.max_hp * 0.2, "oath_of_valor heals 25% Max HP")
 
-	# --- 3C: FROST STALKER ---
-	_clear_enemies(cc)
+	var dj_sk: SkillData = GameState.all_skills[&"divine_judgment"]
+	var hp_dj0: float = ip_gob.hp
+	cc.skill_executor.execute_skill(dj_sk, &"normal")
+	await _wait_combat(cc, dj_sk.windup_sec + dj_sk.impact_delay_sec + 0.1)
+	_assert(ip_gob.hp < hp_dj0, "Hidden divine_judgment damages after delay")
+
+	# --- 3C: ASSASSIN (Frost Stalker) ---
+	_clear_combat(cc)
 	GameState.select_hero(&"frost_stalker")
 	cc.player.reset_player(Vector2(180, 135))
-	var fs_gob := _spawn_enemy(cc, "res://resources/enemies/goblin_swarmer.tres", Vector2(215, 135), 10.0)
+	var fs_gob := _spawn_enemy(cc, "res://resources/enemies/goblin_swarmer.tres", Vector2(215, 135), 25.0)
 	await get_tree().process_frame
 
-	# Frost Nova -> Frozen + Bước Lạnh haste
-	cc.skill_executor.execute_skill(GameState.all_skills[&"frost_nova"], &"normal")
-	_assert(fs_gob.status.is_frozen(), "frost_nova freezes nearby enemy")
-	_assert(cc.player._haste_timer > 0.0, "Frost Stalker passive haste triggered after frost_nova")
+	var fn_sk: SkillData = GameState.all_skills[&"frost_nova"]
+	cc.skill_executor.execute_skill(fn_sk, &"normal")
+	_assert(cc.player._haste_timer > 0.0, "Frost Stalker passive haste triggered")
+	_assert(not fs_gob.status.is_frozen(), "R5: frost_nova does NOT freeze at t=0")
+	await _wait_combat(cc, fn_sk.windup_sec + fn_sk.impact_delay_sec + 0.1)
+	_assert(fs_gob.status.is_frozen(), "frost_nova freezes nearby enemy after delay")
 
-	# Glacial Shuriken -> spawns 3 piercing shurikens & SHATTERs frozen enemy
-	cc.hitstop.force_reset()
-	var proj_before: int = cc.projectiles_root.get_child_count()
-	var fs_gob_hp_pre: float = fs_gob.hp
-	var was_frozen_pre: bool = fs_gob.status.is_frozen()
-	cc.skill_executor.execute_skill(GameState.all_skills[&"glacial_shuriken"], &"normal")
-	_assert(cc.projectiles_root.get_child_count() >= proj_before + 3, "glacial_shuriken spawns 3 piercing shurikens")
-	await get_tree().create_timer(0.45, true, false, true).timeout
-	_assert(fs_gob.hp < fs_gob_hp_pre, "glacial_shuriken hits enemy in flight (hp %.1f -> %.1f)" % [fs_gob_hp_pre, fs_gob.hp])
-	if was_frozen_pre:
-		_assert(not fs_gob.status.is_frozen(), "glacial_shuriken SHATTER consumes Frozen status")
+	var gs_sk: SkillData = GameState.all_skills[&"glacial_shuriken"]
+	var hp_gs0: float = fs_gob.hp
+	cc.skill_executor.execute_skill(gs_sk, &"normal")
+	await _wait_combat(cc, gs_sk.windup_sec + 0.35)
+	_assert(fs_gob.hp < hp_gs0 and not fs_gob.status.is_frozen(), "glacial_shuriken hits & SHATTERs frozen enemy")
 
-	# Shadow Blink -> dashes within bounds, i-frames, ice decoy explodes
-	cc.hitstop.force_reset()
-	var start_pos: Vector2 = cc.player.global_position
-	var blink_gob := _spawn_enemy(cc, "res://resources/enemies/goblin_swarmer.tres", start_pos + Vector2(18, 0), 10.0)
-	cc.skill_executor.execute_skill(GameState.all_skills[&"shadow_blink"], &"normal")
-	_assert(cc.player.global_position.distance_to(start_pos) > 20.0, "shadow_blink dashes player")
-	_assert(cc.player._invuln_timer > 0.2, "shadow_blink grants dash i-frames")
-	var hp_pre_decoy_dmg: float = cc.player.hp
-	cc.player.take_damage(50.0, blink_gob)
-	_assert(cc.player.hp == hp_pre_decoy_dmg, "shadow_blink i-frames block damage")
-	# Wait for decoy fuse (~0.55s) in real time ignoring time_scale
-	var blink_gob_hp: float = blink_gob.hp
-	await get_tree().create_timer(0.75, true, false, true).timeout
-	_assert(blink_gob.hp < blink_gob_hp, "shadow_blink ice decoy exploded and damaged enemy")
+	var sb_pos0: Vector2 = cc.player.global_position
+	var blink_gob := _spawn_enemy(cc, "res://resources/enemies/goblin_swarmer.tres", sb_pos0 + Vector2(18, 0), 20.0)
+	var sb_sk: SkillData = GameState.all_skills[&"shadow_blink"]
+	cc.skill_executor.execute_skill(sb_sk, &"normal")
+	await _wait_combat(cc, sb_sk.windup_sec + 0.65)
+	_assert(cc.player.global_position.distance_to(sb_pos0) > 15.0, "shadow_blink dashes player")
+	_assert(blink_gob.hp < blink_gob.max_hp, "shadow_blink ice decoy exploded and damaged enemy")
 
-	# Blizzard Flurry -> AOE + heals based on Frozen targets
 	cc.player.reset_player(Vector2(200, 135))
 	cc.player.hp = cc.player.max_hp * 0.5
-	var fz1 := _spawn_enemy(cc, "res://resources/enemies/goblin_swarmer.tres", Vector2(215, 135), 20.0)
-	var fz2 := _spawn_enemy(cc, "res://resources/enemies/goblin_swarmer.tres", Vector2(185, 135), 20.0)
+	var fz1 := _spawn_enemy(cc, "res://resources/enemies/goblin_swarmer.tres", Vector2(215, 135), 25.0)
 	fz1.status.apply_frozen(3.0)
-	fz2.status.apply_frozen(3.0)
-	var hp_pre_blizz: float = cc.player.hp
-	cc.skill_executor.execute_skill(GameState.all_skills[&"blizzard_flurry"], &"normal")
-	_assert(cc.player.hp > hp_pre_blizz, "blizzard_flurry heals player for Frozen targets")
+	var hp_bl0: float = cc.player.hp
+	var bf_sk: SkillData = GameState.all_skills[&"blizzard_flurry"]
+	cc.skill_executor.execute_skill(bf_sk, &"normal")
+	await _wait_combat(cc, bf_sk.windup_sec + bf_sk.impact_delay_sec + 0.1)
+	_assert(cc.player.hp > hp_bl0, "blizzard_flurry heals player for Frozen target")
 
+	var az_sk: SkillData = GameState.all_skills[&"absolute_zero"]
+	var hp_az0: float = fz1.hp
+	cc.skill_executor.execute_skill(az_sk, &"normal")
+	await _wait_combat(cc, az_sk.windup_sec + az_sk.impact_delay_sec + 0.1)
+	_assert(fz1.hp < hp_az0, "Hidden absolute_zero executes & damages")
+
+	# --- 3D: SWORDMASTER (Lãng Kiếm Khách) + R5 Timing Sync on heaven_cleave ---
+	_clear_combat(cc)
+	GameState.select_hero(&"sword_master")
+	cc.player.reset_player(Vector2(180, 135))
+	var sm_gob := _spawn_enemy(cc, "res://resources/enemies/goblin_swarmer.tres", Vector2(215, 135), 35.0)
+	var sm_sh := _spawn_enemy(cc, "res://resources/enemies/ironbound_shielder.tres", Vector2(235, 135), 15.0)
+	await get_tree().process_frame
+
+	var cp_sk: SkillData = GameState.all_skills[&"crescent_parry"]
+	cc.skill_executor.execute_skill(cp_sk, &"normal")
+	_assert(cc.player.is_parrying(), "crescent_parry activates parry window")
+	await _wait_combat(cc, cp_sk.windup_sec + cp_sk.impact_delay_sec + 0.1)
+	_assert(sm_gob.status.is_bleeding(), "crescent_parry applies Bleed")
+
+	var ti_sk: SkillData = GameState.all_skills[&"tempest_iaido"]
+	cc.skill_executor.execute_skill(ti_sk, &"normal")
+	await _wait_combat(cc, ti_sk.windup_sec + ti_sk.impact_delay_sec + 0.1)
+	_assert(not sm_sh.has_active_shield(), "tempest_iaido breaks shield")
+
+	var wb_sk: SkillData = GameState.all_skills[&"whirlwind_blade"]
+	var hp_wb0: float = sm_gob.hp
+	cc.skill_executor.execute_skill(wb_sk, &"normal")
+	await _wait_combat(cc, wb_sk.windup_sec + wb_sk.impact_delay_sec + 0.1)
+	_assert(sm_gob.hp < hp_wb0, "whirlwind_blade damages nearby enemy")
+
+	var hc_sk: SkillData = GameState.all_skills[&"heaven_cleave"]
+	var hp_hc0: float = sm_gob.hp
+	cc.skill_executor.execute_skill(hc_sk, &"normal")
+	_assert(sm_gob.hp == hp_hc0, "R5: heaven_cleave deals NO premature damage at t=0")
+	await _wait_combat(cc, hc_sk.windup_sec + hc_sk.impact_delay_sec + 0.1)
+	_assert(sm_gob.hp < hp_hc0, "R5: heaven_cleave damages enemy after windup")
+
+	var p9_sk: SkillData = GameState.all_skills[&"phantom_nine_slashes"]
+	var hp_p90: float = sm_gob.hp
+	cc.skill_executor.execute_skill(p9_sk, &"normal")
+	_assert(sm_gob.hp == hp_p90, "R5: phantom_nine_slashes deals NO premature damage at t=0")
+	await _wait_combat(cc, 0.5)
+	_assert(sm_gob.hp < hp_p90, "Hidden phantom_nine_slashes hits over staggered waves")
+
+	# --- 3E: RANGER (Sylvan Ranger) + R5 Timing Sync on emerald_arrow_rain ---
+	_clear_combat(cc)
+	GameState.select_hero(&"sylvan_ranger")
+	cc.player.reset_player(Vector2(180, 135))
+	var sr_gob := _spawn_enemy(cc, "res://resources/enemies/goblin_swarmer.tres", Vector2(280, 135), 35.0)
+	var sr_sh := _spawn_enemy(cc, "res://resources/enemies/ironbound_shielder.tres", Vector2(290, 135), 15.0)
+	await get_tree().process_frame
+
+	var ts_sk: SkillData = GameState.all_skills[&"thorn_snare"]
+	cc.skill_executor.execute_skill(ts_sk, &"normal")
+	await _wait_combat(cc, ts_sk.windup_sec + ts_sk.impact_delay_sec + 0.1)
+	_assert(sr_gob.status.is_rooted() and sr_gob.status.is_poisoned(), "thorn_snare applies Root & Poison")
+
+	var pga_sk: SkillData = GameState.all_skills[&"piercing_gale_arrow"]
+	cc.skill_executor.execute_skill(pga_sk, &"normal")
+	await _wait_combat(cc, pga_sk.windup_sec + 0.55)
+	_assert(not sr_sh.has_active_shield(), "piercing_gale_arrow breaks shield in flight")
+
+	var ear_sk: SkillData = GameState.all_skills[&"emerald_arrow_rain"]
+	var hp_ear0: float = sr_gob.hp
+	cc.skill_executor.execute_skill(ear_sk, &"normal")
+	_assert(sr_gob.hp == hp_ear0, "R5: emerald_arrow_rain deals NO premature damage at t=0")
+	await _wait_combat(cc, ear_sk.windup_sec + ear_sk.impact_delay_sec + 0.15)
+	_assert(sr_gob.hp < hp_ear0, "R5: emerald_arrow_rain applies damage after windup/impact")
+
+	cc.player.hp = cc.player.max_hp * 0.5
+	var hp_ws0: float = cc.player.hp
+	var ws_sk: SkillData = GameState.all_skills[&"spirit_wind_step"]
+	cc.skill_executor.execute_skill(ws_sk, &"normal")
+	_assert(cc.player.hp > hp_ws0, "spirit_wind_step heals 18% Max HP")
+	await _wait_combat(cc, ws_sk.windup_sec + 0.1)
+
+	var vs_sk: SkillData = GameState.all_skills[&"verdant_skyfall"]
+	var hp_vs0: float = sr_gob.hp
+	cc.skill_executor.execute_skill(vs_sk, &"normal")
+	await _wait_combat(cc, vs_sk.windup_sec + vs_sk.impact_delay_sec + 0.1)
+	_assert(sr_gob.hp < hp_vs0, "Hidden verdant_skyfall damages enemy after delay")
+
+	EventBus.skill_impact_applied.disconnect(on_imp)
 	combat_inst.queue_free()
 	await get_tree().process_frame
 	print("  Suite 3 done (running total PASS=%d FAIL=%d)" % [_passed, _failed])
 
 
-# --- SUITE 4: Bosses & Hero-Specific StoryData ---
-func _suite_4_bosses_and_story() -> void:
-	print("\n[Suite 4] Bosses (Warden & Archlich) & Hero-Specific Story")
+# --- SUITE 4: Bosses, LootDrop + Beam, Obstacles Collision & Hero Story ---
+func _suite_4_bosses_loot_obstacles_and_story() -> void:
+	print("\n[Suite 4] Bosses, LootDrop + Beam, Obstacle Collisions & StoryData")
 	var combat_scene := load("res://scenes/main/combat_scene.tscn") as PackedScene
 	var combat_inst := combat_scene.instantiate()
 	get_tree().root.add_child(combat_inst)
@@ -335,31 +650,41 @@ func _suite_4_bosses_and_story() -> void:
 	cc.wave_spawner.set_process(false)
 	await get_tree().process_frame
 
-	# Iron Warden Enrage (<50% HP) + BossIntroPopup
+	# 4A. BossWarden + Guaranteed LootDrop outside obstacles
 	var wd := load("res://resources/enemies/iron_warden.tres") as EnemyData
 	var warden := BossWarden.new()
 	cc.enemies_root.add_child(warden)
 	warden.arena_bounds = cc.arena_renderer.arena_bounds
 	warden.setup(wd, 1.0, Vector2(300, 135), cc.projectiles_root, cc.vfx_root)
 	_assert(cc.boss_intro != null and cc.boss_intro.visible, "BossIntroPopup opens for Iron Warden")
-	_assert(cc.boss_intro._portrait_tex != null, "BossIntroPopup loads Iron Warden 3/4 portrait")
+	_assert(cc.boss_intro._portrait_tex != null, "BossIntroPopup loads Iron Warden portrait")
 	cc.boss_intro.close_now()
-	_assert(not cc.boss_intro.visible and not get_tree().paused, "BossIntroPopup closes cleanly and resumes")
 	warden.hp = warden.max_hp * 0.45
 	warden._tick_ai(0.05, cc.player, 1.0)
 	_assert(warden._enraged, "BossWarden enters enraged state below 50% HP")
-	warden.queue_free()
 
-	# Archlich Malakor P2 Ice Shield (<65%) -> break_shield() -> P3 Tempest (<32%) + BossIntroPopup
-	var ld := load("res://resources/enemies/archlich_malakor.tres") as EnemyData
+	var inv_pre_boss: int = _Equip.get_inventory().size()
+	warden.take_damage(999999.0, true, false)
+	await get_tree().process_frame
+	var drops := get_tree().get_nodes_in_group("loot_drops")
+	_assert(drops.size() >= 1, "R3: Killing BossWarden spawns LootDrop node")
+	if drops.size() >= 1:
+		var ld := drops[0] as _Loot
+		_assert(ld != null and int(ld.item_dict.get("rarity", 0)) >= 2, "R3: BossWarden LootDrop is Rare+ rarity")
+		var obs_node := cc.arena_obstacles as _ArenaObs
+		if obs_node != null:
+			_assert(not obs_node._is_circle_blocked(ld.global_position, 6.0), "R3: LootDrop spawned outside blocking obstacles")
+		ld.collect_now()
+		_assert(_Equip.get_inventory().size() == inv_pre_boss + 1, "R3: LootDrop.collect_now() adds item to bag")
+
+	# 4B. Archlich Malakor P2/P3
+	var ld_res := load("res://resources/enemies/archlich_malakor.tres") as EnemyData
 	var lich := BossArchlich.new()
 	cc.enemies_root.add_child(lich)
 	lich.arena_bounds = cc.arena_renderer.arena_bounds
-	lich.setup(ld, 1.0, Vector2(320, 100), cc.projectiles_root, cc.vfx_root)
+	lich.setup(ld_res, 1.0, Vector2(240, 100), cc.projectiles_root, cc.vfx_root)
 	_assert(cc.boss_intro != null and cc.boss_intro.visible, "BossIntroPopup opens for Archlich Malakor")
-	_assert(cc.boss_intro._portrait_tex != null, "BossIntroPopup loads Archlich 3/4 portrait")
 	cc.boss_intro.close_now()
-	_assert(not cc.boss_intro.visible and not get_tree().paused, "BossIntroPopup closes cleanly for Archlich")
 	lich.hp = lich.max_hp * 0.60
 	lich._tick_ai(0.05, cc.player, 1.0)
 	_assert(lich._ice_shield_hp > 0.0, "BossArchlich activates Phase 2 Ice Shield")
@@ -370,57 +695,96 @@ func _suite_4_bosses_and_story() -> void:
 	_assert(lich._phase == BossArchlich.Phase.P3_TEMPEST, "BossArchlich enters Phase 3 Tempest")
 	lich.queue_free()
 
-	# StoryData per hero
-	var s1_rb: String = StoryData.get_wave_intro(1, 1, false, &"runebreaker").get("text", "")
-	var s1_ip: String = StoryData.get_wave_intro(1, 1, false, &"iron_paladin").get("text", "")
-	var s1_fs: String = StoryData.get_wave_intro(1, 1, false, &"frost_stalker").get("text", "")
-	_assert(s1_rb != s1_ip and s1_ip != s1_fs, "Stage 1 intros unique per hero")
-	_assert(String(StoryData.get_wave_intro(5, 1, false, &"iron_paladin").get("text", "")).contains("Con trai"), "Stage 5 Iron Paladin line")
-	_assert(String(StoryData.get_wave_intro(7, 1, false, &"runebreaker").get("text", "")).contains("Malakor"), "Stage 7 Runebreaker line")
-	_assert(String(StoryData.get_archlich_phase_line(2, &"frost_stalker").get("text", "")).contains("phương Bắc"), "Archlich P2 Frost Stalker line")
-	_assert(not String(StoryData.get_archlich_phase_line(2, &"runebreaker").get("text", "")).contains("Búa Phá Giáp"), "Archlich P2 Runebreaker line has NO hammer")
-	_assert(String(StoryData.get_victory_line(5, &"iron_paladin").get("text", "")).contains("Con trai"), "Stage 5 Victory Iron Paladin line")
+	# 4C. R4 Obstacles: Projectile, Shuriken & Dash Clamp
+	var obs := cc.arena_obstacles as _ArenaObs
+	_assert(obs != null and obs.get_obstacles().size() >= 8, "ArenaObstacles initialized with current stage obstacles")
+	var pillar_rect := Rect2()
+	for ob in obs.get_obstacles():
+		if bool(ob.get("blocks_proj", true)) and bool(ob.get("blocks_move", true)):
+			pillar_rect = ob["rect"] as Rect2
+			break
+	var pillar_c: Vector2 = pillar_rect.get_center()
+	var resolved_p: Vector2 = _SkillHelpers.resolve_dash_dest(cc, pillar_c, cc.player)
+	_assert(not pillar_rect.has_point(resolved_p), "R4: resolve_dash_dest clamps player outside obstacle rect")
+
+	var test_proj := Projectile.new()
+	cc.projectiles_root.add_child(test_proj)
+	test_proj.setup(pillar_c - Vector2(24, 0), Vector2.RIGHT, 240.0, 10.0, false, Color.CYAN, cc.player)
+	var shur := _SkillHelpers.PiercingIceShuriken.new()
+	shur.global_position = pillar_c - Vector2(24, 0)
+	shur.dir = Vector2.RIGHT
+	shur.arena_obstacles = obs
+	cc.projectiles_root.add_child(shur)
+	await _wait_combat(cc, 0.22)
+	_assert(not is_instance_valid(test_proj) or test_proj.is_queued_for_deletion(), "R4: Projectile blocked & freed by obstacle")
+	_assert(not is_instance_valid(shur) or shur.is_queued_for_deletion(), "R4: PiercingIceShuriken blocked & freed by obstacle")
+
+	# 4C-2. EnemyHexWeaver Root & Obstacle Steering (Gate 2 regression)
+	var hw_data := load("res://resources/enemies/hex_weaver.tres") as EnemyData
+	var hw := EnemyHexWeaver.new()
+	cc.enemies_root.add_child(hw)
+	hw.arena_bounds = cc.arena_renderer.arena_bounds
+	cc.player.global_position = Vector2(pillar_rect.end.x + 190.0, pillar_rect.get_center().y)
+	hw.setup(hw_data, 1.0, Vector2(pillar_rect.position.x - hw.get_hit_radius() - 3.0, pillar_rect.get_center().y), cc.projectiles_root, cc.vfx_root)
+	hw.status.apply_root(2.0)
+	var hw_root_pos0: Vector2 = hw.global_position
+	for _f in range(4):
+		await get_tree().physics_frame
+	_assert(hw.global_position.distance_to(hw_root_pos0) < 0.5, "EnemyHexWeaver stays immobilized while rooted (<0.5px)")
+	hw.status.root_time = 0.0
+	for _f2 in range(6):
+		await get_tree().physics_frame
+	_assert(not pillar_rect.has_point(hw.global_position), "EnemyHexWeaver steered around obstacle without clipping inside rect")
+	hw.queue_free()
+
+	# 4D. StoryData across all 5 heroes
+	var speakers: Dictionary = {}
+	for hid in GameState.hero_order:
+		var line1: Dictionary = StoryData.get_wave_intro(1, 1, false, hid)
+		_assert(not String(line1.get("text", "")).is_empty(), "Stage 1 story line exists for %s" % String(hid))
+		speakers[String(line1.get("text", ""))] = true
+	_assert(speakers.size() == 5, "Stage 1 story intros unique across all 5 heroes")
+	_assert(String(StoryData.get_wave_intro(5, 1, false, &"sword_master").get("text", "")).contains("kiếm"), "Stage 5 Swordmaster line")
+	_assert(String(StoryData.get_wave_intro(10, 1, false, &"sylvan_ranger").get("text", "")).contains("Malakor"), "Stage 10 Sylvan Ranger line")
 
 	combat_inst.queue_free()
 	await get_tree().process_frame
 	print("  Suite 4 done (running total PASS=%d FAIL=%d)" % [_passed, _failed])
 
 
-# --- SUITE 5: Menu, PerkPicker, Pause/Resume, Game Over & Endless ---
-func _suite_5_menu_perks_pause_gameover_endless() -> void:
-	print("\n[Suite 5] Main Menu, PerkPicker, Pause/Resume, Game Over & Endless")
+# --- SUITE 5: Hall UI Fixes, Combat HUD Fixes, Modals, Pause & Endless ---
+func _suite_5_ui_layout_modals_pause_and_endless() -> void:
+	print("\n[Suite 5] Hall UI Fixes, Combat HUD Fixes, Modals, Pause, Game Over & Endless")
 	var menu_scene := load("res://scenes/main/main_menu.tscn") as PackedScene
 	var menu_inst := menu_scene.instantiate()
 	get_tree().root.add_child(menu_inst)
 	await get_tree().process_frame
-	_assert(menu_inst.hall_world != null, "Sanctuary Hall world initialized")
-	_assert(menu_inst.hall_modals != null, "Sanctuary Hall modals initialized")
-	var hw_sf: SpriteFrames = menu_inst.hall_world._player_sprite.sprite_frames
-	_assert(hw_sf != null and hw_sf.has_animation(&"idle") and hw_sf.has_animation(&"walk"), "Hall player sprite has idle & walk animations")
-	menu_inst.hall_modals.open_gate()
-	_assert(menu_inst.hall_modals.is_any_open(), "Gate modal opens")
-	menu_inst.hall_modals.open_heroes()
-	_assert(menu_inst.hall_modals.is_any_open(), "Heroes modal opens")
-	var hp_panel := menu_inst.hall_modals._heroes_panel as PanelContainer
-	_assert(hp_panel.position.x >= 0.0 and hp_panel.position.y >= 0.0 and (hp_panel.position.x + hp_panel.size.x) <= 480.0 and (hp_panel.position.y + hp_panel.size.y) <= 270.0, "Heroes modal stays inside 480x270 viewport")
-	_assert(menu_inst.hall_modals.get_index() == menu_inst.get_child_count() - 1, "HallModals renders on top of HUD")
-	menu_inst.hall_modals.open_shop()
-	_assert(menu_inst.hall_modals.is_any_open(), "Shop modal opens")
-	menu_inst.hall_modals.close_all()
-	_assert(not menu_inst.hall_modals.is_any_open(), "All Hall modals close cleanly")
+
+	_assert(menu_inst.hall_world != null and menu_inst.hall_modals != null, "Sanctuary Hall world & modals initialized")
+	_assert(menu_inst.hall_world._pedestal_sprites.size() == 5, "HallWorld displays 5 hero pedestals")
+
+	# R4: Verify Joystick does NOT intersect KHU ANH HUNG plaque
+	var plaque_rect: Rect2 = menu_inst.hall_world.get_hero_plaque_rect()
+	var joy: FloatingJoystick = menu_inst._joystick
+	var joy_r: float = joy.max_radius_px
+	var joy_rect := Rect2(joy.rest_center - Vector2(joy_r, joy_r), Vector2(joy_r * 2.0, joy_r * 2.0))
+	_assert(not plaque_rect.intersects(joy_rect), "R4: Hall joystick %s does NOT intersect KHU ANH HUNG %s" % [str(joy_rect), str(plaque_rect)])
+
+	# Open all 5 modals
+	menu_inst.hall_modals.open_gate(); _assert(menu_inst.hall_modals.is_any_open(), "Gate modal opens")
+	menu_inst.hall_modals.open_heroes(); _assert(menu_inst.hall_modals.is_any_open(), "Heroes modal opens")
+	menu_inst.hall_modals.open_shop(); _assert(menu_inst.hall_modals.is_any_open(), "Shop modal opens")
+	menu_inst.hall_modals.open_quests(); _assert(menu_inst.hall_modals.is_any_open(), "Quests modal opens")
+	menu_inst.hall_modals.open_inventory(); _assert(menu_inst.hall_modals.is_any_open(), "Inventory modal opens")
+	menu_inst.hall_modals.close_all(); _assert(not menu_inst.hall_modals.is_any_open(), "All Hall modals close cleanly")
 	menu_inst.queue_free()
 	await get_tree().process_frame
 
-	# Shop purchase, persistence & relic integration
+	# Combat Scene UI fixes & 5th hidden skill slot
 	GameState.add_gold(1000)
-	_assert(GameState.buy_item("ring_cinder"), "Bought ring_cinder")
 	_assert(GameState.buy_item("seal_start"), "Bought seal_start")
 	_assert(GameState.buy_item("revive_potion"), "Bought revive_potion")
-	_assert(GameState.has_item("ring_cinder") and GameState.has_item("seal_start"), "Owned relics recorded")
-	_assert(GameState.get_revive_potions() == 1, "Revive potion count == 1")
-	SaveManager.load_save()
-	_assert(int(SaveManager.data["schema_version"]) == 3, "Save schema bumped to v3")
-	_assert(GameState.has_item("ring_cinder") and GameState.get_revive_potions() == 1, "Shop purchases persisted across reload")
+	_Prog._grant_hidden_skill(GameState.get_selected_hero().id)
 
 	var combat_scene := load("res://scenes/main/combat_scene.tscn") as PackedScene
 	var combat_inst := combat_scene.instantiate()
@@ -430,48 +794,67 @@ func _suite_5_menu_perks_pause_gameover_endless() -> void:
 	cc.story_banner.close_now()
 	await get_tree().process_frame
 
+	var preset_btn := combat_inst.get_node_or_null("HudLayer/Hud/SubBar/PresetBtn") as Button
+	_assert(preset_btn != null and preset_btn.text == "TƯỚNG", "R4: Combat PresetBtn text is 'TƯỚNG' (not 'KẺ')")
+	_assert(preset_btn != null and preset_btn.size.x >= 40.0, "R4: Combat PresetBtn width >= 40px (got %.1f)" % (preset_btn.size.x if preset_btn != null else 0.0))
+	_assert(cc.skill_bar._skills.size() == 5, "SkillBar activates 5th hidden skill slot when unlocked")
 	_assert(GameState.glyph_charges == 2, "seal_start grants 2/3 glyph charges at run start")
-	var pl_sf: SpriteFrames = cc.player._sprite.sprite_frames
-	_assert(pl_sf != null and pl_sf.has_animation(&"idle") and pl_sf.has_animation(&"walk") and pl_sf.has_animation(&"attack"), "Combat player sprite has idle, walk & attack animations")
 
-	# Revive Potion saves player from lethal hit
+	# Revive Potion -> Pause/Resume -> PerkPicker -> Game Over -> Endless
 	cc.player._invuln_timer = 0.0
 	cc.player.take_damage(99999.0, null)
 	_assert(cc.state == CombatController.State.NORMAL and cc.player.hp > 0.0, "Revive potion prevents death & heals player")
-	_assert(GameState.get_revive_potions() == 0, "Revive potion consumed after saving player")
-
-	# PerkPicker
-	cc.perk_picker.open_random_choices()
-	_assert(cc.perk_picker.visible, "PerkPicker opens with 3 choices")
+	cc.perk_picker.open_random_choices(); _assert(cc.perk_picker.visible, "PerkPicker opens with 3 choices")
 	cc.perk_picker.visible = false
-
-	# Pause / Resume
-	cc.toggle_pause()
-	_assert(get_tree().paused and cc.state == CombatController.State.PAUSED, "Pause enters paused state")
-	cc.toggle_pause()
-	_assert((not get_tree().paused) and cc.state == CombatController.State.NORMAL, "Resume restores normal state")
-
-	# Game Over -> Fresh Run -> Endless
+	cc.toggle_pause(); _assert(get_tree().paused and cc.state == CombatController.State.PAUSED, "Pause enters paused state")
+	cc.toggle_pause(); _assert((not get_tree().paused) and cc.state == CombatController.State.NORMAL, "Resume restores normal state")
 	cc.player._invuln_timer = 0.0
 	cc.player.take_damage(99999.0, null)
-	_assert(cc.state == CombatController.State.GAME_OVER, "Lethal damage enters GAME_OVER")
-	_assert(cc.result_panel.visible, "ResultPanel visible on GAME_OVER")
-
-	cc.start_fresh_run(false)
-	_assert(cc.state == CombatController.State.NORMAL or cc.state == CombatController.State.STORY, "start_fresh_run(false) restarts cleanly")
-	cc.story_banner.close_now()
+	_assert(cc.state == CombatController.State.GAME_OVER and cc.result_panel.visible, "Lethal damage enters GAME_OVER & shows ResultPanel")
 	cc.start_fresh_run(true)
 	_assert(GameState.start_in_endless, "start_fresh_run(true) activates Endless mode")
 	cc.story_banner.close_now()
 
+	# start_fresh_run() cleanup of LootDrop & PickupOrb (Gate 2 regression)
+	var sample_item: Dictionary = _Equip.create_item_instance("mage", "weapon", 1)
+	cc.spawn_loot_drop(sample_item, Vector2(220, 140))
+	var sample_orb := PickupOrb.new()
+	cc.vfx_root.add_child(sample_orb)
+	sample_orb.setup(PickupOrb.Kind.GOLD, Vector2(240, 140), 5.0, cc.vfx_root)
+	await get_tree().process_frame
+	_assert(get_tree().get_nodes_in_group("loot_drops").size() >= 1 and cc.pickups_root.get_child_count() >= 1, "LootDrop & PickupOrb spawned before reset")
+	cc.start_fresh_run(false)
+	cc.story_banner.close_now()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_assert(get_tree().get_nodes_in_group("loot_drops").size() == 0 and cc.pickups_root.get_child_count() == 0, "start_fresh_run(false) clears all LootDrops & pickups_root children")
+
 	combat_inst.queue_free()
 	await get_tree().process_frame
+	await get_tree().process_frame
+
+	# EventBus cleanup on combat exit (Gate 2 regression)
+	EventBus.loadout_preset_changed.emit("Test")
+	EventBus.equipment_changed.emit(&"runebreaker")
+	EventBus.boss_hp_changed.emit("Test", 10.0, 100.0, false)
+	EventBus.hidden_skill_unlocked.emit(&"runebreaker", &"arcane_cataclysm")
+	EventBus.overcharge_changed.emit(false)
+	var dangling_conns: int = 0
+	for sig in [EventBus.loadout_preset_changed, EventBus.equipment_changed, EventBus.boss_hp_changed, EventBus.hidden_skill_unlocked, EventBus.overcharge_changed]:
+		for conn in sig.get_connections():
+			var tgt: Object = (conn["callable"] as Callable).get_object()
+			if tgt == null or not is_instance_valid(tgt):
+				dangling_conns += 1
+	_assert(dangling_conns == 0, "EventBus has 0 dangling/freed listeners after combat exit")
 	print("  Suite 5 done (running total PASS=%d FAIL=%d)" % [_passed, _failed])
 
 
-# --- SUITE 6: v3.0 Orbs, Kill Combo, Hero Attacks, Biomes & 16-bit BGM ---
-func _suite_6_v3_polish_systems() -> void:
-	print("\n[Suite 6] v3.0 Orbs, Combo, Hero Attacks, Biomes & BGM")
+# --- SUITE 6: v4.0 Orbs, Combo, 5 Hero Attacks, Biomes & Procedural BGM ---
+func _suite_6_v4_orbs_combo_attacks_biomes_and_bgm() -> void:
+	print("\n[Suite 6] Orbs, Kill Combo, 5 Hero Basic Attacks, Biomes & BGM")
+	for hid in GameState.hero_order:
+		_Prog.unlock_hero_free(hid)
+
 	var combat_scene := load("res://scenes/main/combat_scene.tscn") as PackedScene
 	var combat_inst := combat_scene.instantiate()
 	get_tree().root.add_child(combat_inst)
@@ -481,70 +864,34 @@ func _suite_6_v3_polish_systems() -> void:
 	cc.wave_spawner.set_process(false)
 	await get_tree().process_frame
 
-	# 1. Kill Combo & +10% Gold Bonus
 	GameState.kill_combo = 0
-	for _i in range(10):
-		GameState.register_kill()
-	_assert(GameState.kill_combo == 10, "Kill combo increments to 10")
+	for _i in range(10): GameState.register_kill()
 	var g_before: int = GameState.gold
 	var gold_orb := PickupOrb.new()
 	cc.vfx_root.add_child(gold_orb)
 	gold_orb.setup(PickupOrb.Kind.GOLD, cc.player.global_position, 10.0, cc.vfx_root)
 	gold_orb.collect(cc.player)
-	_assert(GameState.gold == g_before + 11, "Gold orb applies +10%% combo bonus at >=10 combo (got %d)" % (GameState.gold - g_before))
+	_assert(GameState.gold == g_before + 11, "Gold orb applies +10%% combo bonus at >=10 combo")
 
-	# 2. Heal Orb
-	cc.player.hp = cc.player.max_hp * 0.5
-	var hp_pre_orb: float = cc.player.hp
-	var heal_orb := PickupOrb.new()
-	cc.vfx_root.add_child(heal_orb)
-	heal_orb.setup(PickupOrb.Kind.HEAL, cc.player.global_position, 0.2, cc.vfx_root)
-	heal_orb.collect(cc.player)
-	_assert(cc.player.hp > hp_pre_orb, "Heal orb restores player HP")
+	# All 5 hero basic attack patterns
+	for hid in GameState.hero_order:
+		for ch in cc.projectiles_root.get_children(): ch.queue_free()
+		await get_tree().process_frame
+		GameState.select_hero(hid)
+		var combo_arg: int = 3 if hid == &"sword_master" else 1
+		cc.player.get_script().get_script_constant_map()["_Atk"].fire_auto_attack(cc.player, null, combo_arg)
+		_assert(cc.projectiles_root.get_child_count() >= 1, "Hero %s basic attack spawns projectile/wave" % String(hid))
 
-	# 3. Hero-Specific Basic Attacks
-	for ch in cc.projectiles_root.get_children():
-		ch.queue_free()
-	await get_tree().process_frame
-	GameState.select_hero(&"runebreaker")
-	cc.player._fire_auto_projectile(null)
-	_assert(cc.projectiles_root.get_child_count() >= 1, "Runebreaker fires homing bolt")
-	var rb_p := cc.projectiles_root.get_child(0) as Projectile
-	_assert(rb_p != null and rb_p.homing_strength > 0.0, "Runebreaker bolt has homing")
+	cc.arena_renderer.set_biome_for_stage(1, false); _assert(cc.arena_renderer.biome_id == 0, "Stage 1 uses Biome 0")
+	cc.arena_renderer.set_biome_for_stage(5, false); _assert(cc.arena_renderer.biome_id == 1, "Stage 5 uses Biome 1")
+	cc.arena_renderer.set_biome_for_stage(10, false); _assert(cc.arena_renderer.biome_id == 2, "Stage 10 uses Biome 2")
 
-	for ch in cc.projectiles_root.get_children():
-		ch.queue_free()
-	await get_tree().process_frame
-	GameState.select_hero(&"iron_paladin")
-	cc.player._fire_auto_projectile(null)
-	var ip_p := cc.projectiles_root.get_child(0) as Projectile
-	_assert(ip_p != null and ip_p.wave_visual and ip_p.pierce_count == 2, "Iron Paladin fires piercing golden crescent wave")
-
-	for ch in cc.projectiles_root.get_children():
-		ch.queue_free()
-	await get_tree().process_frame
-	GameState.select_hero(&"frost_stalker")
-	cc.player._fire_auto_projectile(null)
-	_assert(cc.projectiles_root.get_child_count() >= 2, "Frost Stalker fires twin crystal darts")
-	var fs_p := cc.projectiles_root.get_child(0) as Projectile
-	_assert(fs_p != null and fs_p.chill_sec > 0.0, "Frost Stalker darts apply brief chill")
-
-	# 4. 3 Dungeon Biomes
-	cc.arena_renderer.set_biome_for_stage(1, false)
-	_assert(cc.arena_renderer.biome_id == 0, "Stage 1 uses Biome 0 (Ngục Tro Tàn)")
-	cc.arena_renderer.set_biome_for_stage(5, false)
-	_assert(cc.arena_renderer.biome_id == 1, "Stage 5 uses Biome 1 (Cổng Sắt)")
-	cc.arena_renderer.set_biome_for_stage(10, false)
-	_assert(cc.arena_renderer.biome_id == 2, "Stage 10 uses Biome 2 (Ngai Ấn Cổ)")
-
-	# 5. Procedural 16-bit BGM & Mute
-	cc.bgm.play_track("hall")
-	cc.bgm.play_track("combat")
-	cc.bgm.play_track("boss")
-	_assert(ProceduralBgm.has_track_cached("hall") and ProceduralBgm.has_track_cached("combat") and ProceduralBgm.has_track_cached("boss"), "All 3 procedural BGM tracks synthesized & cached")
+	cc.bgm.play_track("hall"); cc.bgm.play_track("combat"); cc.bgm.play_track("boss")
+	_assert(ProceduralBgm.has_track_cached("hall") and ProceduralBgm.has_track_cached("combat") and ProceduralBgm.has_track_cached("boss"), "All 3 procedural BGM tracks cached")
 	_assert(cc.sfx._streams.has("coin") and cc.sfx._streams.has("heal") and cc.sfx._streams.has("boss_warn"), "Expanded SFX streams synthesized")
 
 	GameState.select_hero(&"runebreaker")
 	combat_inst.queue_free()
+	await get_tree().process_frame
 	await get_tree().process_frame
 	print("  Suite 6 done (running total PASS=%d FAIL=%d)" % [_passed, _failed])

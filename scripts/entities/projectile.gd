@@ -1,6 +1,8 @@
 class_name Projectile
 extends Area2D
 
+const _ArenaObs := preload("res://scripts/combat/arena_obstacles.gd")
+
 var direction: Vector2 = Vector2.UP
 var speed: float = 220.0
 var damage: float = 10.0
@@ -16,6 +18,7 @@ var homing_strength: float = 0.0
 var pierce_count: int = 1
 var wave_visual: bool = false
 var chill_sec: float = 0.0
+var poison_dps: float = 0.0
 var _hit_ids: Dictionary = {}
 
 
@@ -81,6 +84,14 @@ func _process(delta: float) -> void:
 		queue_free()
 		return
 
+	var obs := get_tree().get_first_node_in_group("arena_obstacles") as _ArenaObs
+	if obs != null:
+		var hit: Dictionary = obs.hit_obstacle(global_position, box_size * 0.4)
+		if bool(hit.get("hit", false)):
+			_spawn_obstacle_impact(String(hit.get("kind", "wall")))
+			queue_free()
+			return
+
 	if is_enemy:
 		var player := get_tree().get_first_node_in_group("player") as PlayerEntity
 		if player != null and is_instance_valid(player):
@@ -95,8 +106,7 @@ func _process(delta: float) -> void:
 				queue_free()
 	else:
 		var hit_pad: float = 10.0 if wave_visual else 3.0
-		var enemies := get_tree().get_nodes_in_group("enemies")
-		for e in enemies:
+		for e in get_tree().get_nodes_in_group("enemies"):
 			var enemy := e as EnemyBase
 			if enemy == null or not is_instance_valid(enemy) or enemy.is_dead:
 				continue
@@ -108,12 +118,23 @@ func _process(delta: float) -> void:
 				enemy.take_damage(damage, is_reflected, true)
 				if chill_sec > 0.0 and not enemy.is_dead:
 					enemy.status.apply_frozen(chill_sec)
+				if poison_dps > 0.0 and not enemy.is_dead:
+					enemy.status.apply_poison(3.0, poison_dps)
 				if not is_reflected and on_player_hit_callback.is_valid():
 					on_player_hit_callback.call()
 				pierce_count -= 1
 				if pierce_count <= 0:
 					queue_free()
 					return
+
+
+func _spawn_obstacle_impact(kind: String) -> void:
+	var vfx: Node2D = get_tree().current_scene.find_child("Vfx", true, false) as Node2D if get_tree().current_scene != null else null
+	if vfx == null:
+		vfx = get_parent() as Node2D
+	if vfx != null:
+		var col := Color(0.45, 0.88, 0.42) if kind == "tree" else Color(0.95, 0.86, 0.55)
+		BoxVfx.spawn_ring(vfx, global_position, 9.0, col, 0.14)
 
 
 func _draw() -> void:
@@ -124,7 +145,6 @@ func _draw() -> void:
 		return
 	var r: float = box_size * 0.6
 	var tail: Vector2 = -direction * (10.0 if is_enemy else 12.0)
-	# Outer energy aura + directional tail streak + bright core
 	draw_line(tail, Vector2.ZERO, Color(color.r, color.g, color.b, 0.45), r * 1.8)
 	draw_circle(Vector2.ZERO, r + 2.5, Color(color.r, color.g, color.b, 0.28))
 	draw_circle(Vector2.ZERO, r, color)

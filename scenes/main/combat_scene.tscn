@@ -106,14 +106,14 @@ vertical_alignment = 1
 
 [node name="GoldLabel" type="Label" parent="HudLayer/Hud/TopBar"]
 layout_mode = 0
-offset_left = 340.0
-offset_top = 6.0
-offset_right = 398.0
-offset_bottom = 22.0
+offset_left = 320.0
+offset_top = 5.0
+offset_right = 384.0
+offset_bottom = 24.0
 theme_override_colors/font_color = Color(1, 0.85, 0.28, 1)
 theme_override_font_sizes/font_size = 9
 text = "V:0"
-horizontal_alignment = 2
+horizontal_alignment = 1
 vertical_alignment = 1
 
 [node name="SubBar" type="Control" parent="HudLayer/Hud"]
@@ -145,23 +145,23 @@ horizontal_alignment = 1
 
 [node name="PresetBtn" type="Button" parent="HudLayer/Hud/SubBar"]
 layout_mode = 0
-offset_left = 404.0
+offset_left = 388.0
 offset_top = 5.0
 offset_right = 434.0
 offset_bottom = 24.0
 focus_mode = 0
 theme_override_font_sizes/font_size = 8
-text = "KE"
+text = "TƯỚNG"
 
 [node name="ResetBtn" type="Button" parent="HudLayer/Hud/SubBar"]
 layout_mode = 0
 offset_left = 438.0
 offset_top = 5.0
-offset_right = 472.0
+offset_right = 474.0
 offset_bottom = 24.0
 focus_mode = 0
 theme_override_font_sizes/font_size = 8
-text = "HOME"
+text = "||"
 
 [node name="BossBar" type="ColorRect" parent="HudLayer/Hud"]
 visible = false

@@ -2,6 +2,7 @@ class_name ShopCatalog
 extends RefCounted
 
 const MAX_REVIVE_POTIONS: int = 3
+const MAX_PROTECTION_CHARMS: int = 99
 
 const ITEMS := [
 	{
@@ -59,6 +60,15 @@ const ITEMS := [
 		"desc": "Tự hồi 45% HP khi sắp gục (tối đa 3)",
 		"color": Color(0.45, 1.0, 0.62),
 		"consumable": true,
+	},
+	{
+		"id": "protection_charm",
+		"name": "Bùa Bảo Hộ",
+		"cost": 110,
+		"desc": "Giữ nguyên cấp cường hóa +10..+14 khi thất bại (tối đa 99)",
+		"color": Color(0.95, 0.82, 0.34),
+		"consumable": true,
+		"max_stack": 99,
 	},
 ]
 

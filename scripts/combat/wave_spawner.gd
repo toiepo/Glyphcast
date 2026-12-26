@@ -5,9 +5,12 @@ signal wave_cleared(wave_idx: int)
 signal campaign_cleared(stage_idx: int, gold_reward: int)
 signal perk_milestone_reached
 
+const _ArenaObs := preload("res://scripts/combat/arena_obstacles.gd")
+
 var enemies_parent: Node2D = null
 var projectiles_parent: Node2D = null
 var vfx_parent: Node2D = null
+var arena_obstacles: _ArenaObs = null
 var arena_bounds: Rect2 = Rect2(10, 32, 460, 228)
 
 var stage_data: StageData = null
@@ -112,21 +115,25 @@ func _spawn_enemy(id: StringName, hp_mult: float) -> void:
 		return
 	var data := _enemy_db[id] as EnemyData
 	var enemy: EnemyBase
-	match data.archetype:
-		EnemyData.Archetype.BOSS_WARDEN: enemy = BossWarden.new()
-		EnemyData.Archetype.BOSS_ARCHLICH: enemy = BossArchlich.new()
-		EnemyData.Archetype.HEX_WEAVER: enemy = EnemyHexWeaver.new()
-		_: enemy = EnemyBase.new()
-	enemy.arena_bounds = arena_bounds
-	var x: float
-	var y: float
-	if data.is_boss:
-		x = arena_bounds.end.x - 62.0
-		y = arena_bounds.get_center().y
+	if id == &"boss_archlich" or data.archetype == EnemyData.Archetype.BOSS_ARCHLICH or data.id == &"archlich_malakor":
+		enemy = BossArchlich.new()
+	elif id == &"boss_warden" or data.archetype == EnemyData.Archetype.BOSS_WARDEN or data.id == &"iron_warden" or data.is_boss:
+		enemy = BossWarden.new()
+	elif data.archetype == EnemyData.Archetype.HEX_WEAVER:
+		enemy = EnemyHexWeaver.new()
 	else:
-		x = randf_range(arena_bounds.end.x - 84.0, arena_bounds.end.x - 18.0)
-		y = randf_range(arena_bounds.position.y + 22.0, arena_bounds.end.y - 22.0)
-	enemy.setup(data, hp_mult, Vector2(x, y), projectiles_parent, vfx_parent)
+		enemy = EnemyBase.new()
+	enemy.arena_bounds = arena_bounds
+	var desired: Vector2
+	if data.is_boss:
+		desired = Vector2(388.0, arena_bounds.get_center().y)
+	else:
+		desired = Vector2(randf_range(arena_bounds.end.x - 84.0, arena_bounds.end.x - 18.0), randf_range(arena_bounds.position.y + 22.0, arena_bounds.end.y - 22.0))
+	var obs: _ArenaObs = arena_obstacles
+	if obs == null and is_inside_tree():
+		obs = get_tree().get_first_node_in_group("arena_obstacles") as _ArenaObs
+	var spawn_pos: Vector2 = obs.find_clear_spawn_pos(desired, maxf(8.0, data.box_size.x * 0.5 + 2.0)) if obs != null else desired
+	enemy.setup(data, hp_mult, spawn_pos, projectiles_parent, vfx_parent)
 	enemy.enemy_died.connect(_on_enemy_died)
 	enemies_parent.add_child(enemy)
 	_active_count += 1

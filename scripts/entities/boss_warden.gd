@@ -1,6 +1,7 @@
 class_name BossWarden
 extends EnemyBase
 
+const _BossHelper := preload("res://scripts/entities/enemy_combat_helper.gd")
 const SLAM_RADIUS: float = 46.0
 
 var _slam_cd: float = 3.2
@@ -13,6 +14,12 @@ var _enraged: bool = false
 func setup(p_data: EnemyData, hp_mult: float, pos: Vector2, p_proj: Node2D, p_vfx: Node2D) -> void:
 	super.setup(p_data, hp_mult, pos, p_proj, p_vfx)
 	EventBus.boss_hp_changed.emit(p_data.display_name, hp, max_hp, true)
+
+
+func interrupt_action() -> void:
+	super.interrupt_action()
+	_slam_active = false
+	_slam_timer = 0.0
 
 
 func _get_slam_windup() -> float:
@@ -35,6 +42,16 @@ func _tick_ai(delta: float, player: PlayerEntity, speed_mult: float) -> void:
 			_execute_slam(player)
 		return
 
+	if _melee_windup_timer >= 0.0:
+		_melee_windup_timer -= delta
+		if _melee_windup_timer <= 0.0:
+			_melee_windup_timer = -1.0
+			if not is_dead and not status.is_stunned() and is_instance_valid(player):
+				if global_position.distance_to(player.global_position) <= get_hit_radius() + player.hit_radius + 10.0:
+					player.take_damage(data.contact_damage * 0.7, self)
+					_attack_cd = 1.0 if _enraged else 1.2
+		return
+
 	_slam_cd -= delta
 	if _slam_cd <= 0.0:
 		_slam_active = true
@@ -47,10 +64,10 @@ func _tick_ai(delta: float, player: PlayerEntity, speed_mult: float) -> void:
 	var dist: float = to_p.length()
 	var spd: float = data.move_speed * (1.28 if _enraged else 1.0) * speed_mult
 	if dist > get_hit_radius() + player.hit_radius + 4.0:
-		global_position += to_p.normalized() * spd * delta
+		if not status.is_rooted():
+			_BossHelper.move_steered(self, to_p.normalized(), spd * delta)
 	elif _attack_cd <= 0.0:
-		player.take_damage(data.contact_damage * 0.7, self)
-		_attack_cd = 1.0 if _enraged else 1.2
+		_melee_windup_timer = 0.24
 
 
 func _execute_slam(player: PlayerEntity) -> void:
@@ -83,7 +100,6 @@ func _draw() -> void:
 		var p: float = clampf(_slam_timer / _get_slam_windup(), 0.0, 1.0)
 		draw_circle(local_pos, SLAM_RADIUS * p, Color(1.0, 0.18, 0.32, 0.28))
 		draw_arc(local_pos, SLAM_RADIUS, 0.0, TAU, 32, Color(1.0, 0.22, 0.38, 0.9), 2.0)
-		# Crisp flashing "!" alert above boss for parry timing
 		var f := ThemeDB.fallback_font
 		draw_rect(Rect2(Vector2(-6, -36), Vector2(12, 12)), Color(0.18, 0.04, 0.06, 0.95))
 		draw_rect(Rect2(Vector2(-6, -36), Vector2(12, 12)), Color(1.0, 0.86, 0.28), false, 1.2)

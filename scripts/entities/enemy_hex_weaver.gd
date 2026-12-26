@@ -1,6 +1,7 @@
 class_name EnemyHexWeaver
 extends EnemyBase
 
+const _HexHelper := preload("res://scripts/entities/enemy_combat_helper.gd")
 const BUFF_INTERVAL: float = 4.2
 const BUFF_WINDUP: float = 1.4
 
@@ -31,12 +32,14 @@ func _tick_ai(delta: float, player: PlayerEntity, speed_mult: float) -> void:
 		_buff_timer = 0.0
 		return
 
-	var to_p: Vector2 = player.global_position - global_position
-	var dist: float = to_p.length()
-	if dist > 165.0:
-		global_position += to_p.normalized() * data.move_speed * speed_mult * delta
-	elif dist < 115.0:
-		global_position -= to_p.normalized() * data.move_speed * 0.65 * speed_mult * delta
+	if not status.is_rooted():
+		var to_p: Vector2 = player.global_position - global_position
+		var dist: float = to_p.length()
+		var dir: Vector2 = to_p.normalized() if dist > 0.1 else Vector2.DOWN
+		if dist > 165.0:
+			_HexHelper.move_steered(self, dir, data.move_speed * speed_mult * delta)
+		elif dist < 115.0:
+			_HexHelper.move_steered(self, -dir, data.move_speed * 0.65 * speed_mult * delta)
 
 
 func _cast_ally_buff() -> void:

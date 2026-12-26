@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="SkillData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/skill_data.gd" id="1_skill"]
+
+[resource]
+script = ExtResource("1_skill")
+id = &"emerald_arrow_rain"
+display_name = "Mưa Tên Lá Ngọc"
+short_label = "M.TÊN"
+accent_color = Color(0.32, 0.9, 0.52, 1)
+mana_cost = 30.0
+cooldown_sec = 7.2
+base_power = 60.0
+aoe_radius = 58.0
+target_mode = 0
+lore_line = "Mưa tên rừng cổ trút xuống vùng mục tiêu gây Độc mạnh."
+windup_sec = 0.24
+impact_delay_sec = 0.14
+active_sec = 0.34
+hitstop_sec = 0.06
+shake_px = 4.0
+vfx_sheet_id = "ice__blizzard-vortex"
+status_id = "poison"
+status_duration = 4.0
+synergy_trigger = "root"
+synergy_bonus = "poison_10_dps"
+is_hidden = false
+hero_class = &"ranger"

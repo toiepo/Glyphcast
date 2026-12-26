@@ -13,3 +13,13 @@ signal boss_hp_changed(boss_name: String, hp: float, max_hp: float, visible: boo
 signal perk_selection_requested(choices: Array)
 signal perk_selected(perk: PerkData)
 signal loadout_preset_changed(preset_name: String)
+
+# v4.0 progression, equipment, quest & timing sync signals
+signal hero_unlocked(hero_id: StringName)
+signal player_leveled_up(new_level: int)
+signal hero_leveled_up(hero_id: StringName, new_level: int)
+signal hidden_skill_unlocked(hero_id: StringName, skill_id: StringName)
+signal quest_updated(quest_id: StringName)
+signal equipment_changed(hero_id: StringName)
+signal loot_picked_up(item_dict: Dictionary)
+signal skill_impact_applied(skill_id: StringName, impact_pos: Vector2, hit_count: int)

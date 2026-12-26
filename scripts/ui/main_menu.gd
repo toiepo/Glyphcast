@@ -1,5 +1,8 @@
 extends Control
 
+const _Prog := preload("res://scripts/data/progression_service.gd")
+const _Cache := preload("res://scripts/vfx/procedural_sprite_cache.gd")
+
 var hall_world: HallWorld = null
 var hall_modals: HallModals = null
 var bgm: ProceduralBgm = null
@@ -18,7 +21,6 @@ func _ready() -> void:
 	bgm.play_track("hall")
 	_build_hall()
 	_build_hud()
-	# Add modals LAST so they render ON TOP of TopBar, Joystick, and Interact button
 	hall_modals = HallModals.new()
 	add_child(hall_modals)
 	hall_modals.hero_changed.connect(func():
@@ -34,6 +36,7 @@ func _ready() -> void:
 			hall_world.reset_walk_lock()
 		else:
 			_joystick.force_release()
+		_refresh_hud()
 	)
 	_refresh_hud()
 
@@ -43,8 +46,11 @@ func _build_hall() -> void:
 	add_child(hall_world)
 
 	_joystick = FloatingJoystick.new()
+	_joystick.rest_center = Vector2(46.0, 212.0)
+	_joystick.max_radius_px = 24.0
 	_joystick.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(_joystick)
+	_joystick.force_release()
 	hall_world.joystick = _joystick
 
 	hall_world.nearby_zone_changed.connect(_on_zone_changed)
@@ -55,7 +61,6 @@ func _build_hall() -> void:
 
 
 func _build_hud() -> void:
-	# Compact Dark Fantasy Pixel Top Bar
 	var top := PanelContainer.new()
 	top.add_theme_stylebox_override("panel", PixelUiTheme.make_panel_box("gold"))
 	top.position = Vector2(6, 3)
@@ -63,7 +68,7 @@ func _build_hud() -> void:
 	add_child(top)
 
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 4)
+	row.add_theme_constant_override("separation", 2)
 	top.add_child(row)
 
 	_portrait_rect = TextureRect.new()
@@ -75,23 +80,24 @@ func _build_hud() -> void:
 
 	_top_lbl = Label.new()
 	_top_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_top_lbl.add_theme_font_size_override("font_size", 9)
+	_top_lbl.clip_text = true
+	_top_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_top_lbl.add_theme_font_size_override("font_size", 8)
 	_top_lbl.add_theme_color_override("font_color", Color(1.0, 0.95, 0.72))
 	row.add_child(_top_lbl)
 
-	# Quick-tap corner pills (also walkable in Hall!)
-	for entry in [["Tướng", "heroes"], ["Shop", "shop"], ["Cổng", "gate"]]:
+	for entry in [["Tướng", "heroes", 38], ["Túi", "inventory", 30], ["N.Vụ", "quests", 34], ["Shop", "shop", 34], ["Cổng", "gate", 34]]:
 		var b := Button.new()
-		b.text = entry[0]
-		b.custom_minimum_size = Vector2(36, 18)
-		b.add_theme_font_size_override("font_size", 8)
-		var zone: String = entry[1]
+		b.text = String(entry[0])
+		b.custom_minimum_size = Vector2(int(entry[2]), 18)
+		b.add_theme_font_size_override("font_size", 7)
+		var zone: String = String(entry[1])
 		b.pressed.connect(func(): _open_zone(StringName(zone)))
 		row.add_child(b)
 
 	_mute_btn = Button.new()
 	_mute_btn.custom_minimum_size = Vector2(46, 18)
-	_mute_btn.add_theme_font_size_override("font_size", 8)
+	_mute_btn.add_theme_font_size_override("font_size", 7)
 	_mute_btn.pressed.connect(func():
 		GameState.toggle_sfx_muted()
 		if bgm != null:
@@ -100,7 +106,6 @@ func _build_hud() -> void:
 	)
 	row.add_child(_mute_btn)
 
-	# Contextual Interact button (bottom-right when standing near Gate/Heroes/Shop)
 	_interact_btn = Button.new()
 	_interact_btn.visible = false
 	_interact_btn.position = Vector2(364, 224)
@@ -111,10 +116,10 @@ func _build_hud() -> void:
 	add_child(_interact_btn)
 
 	var hint := Label.new()
-	hint.text = "WASD / Kéo để đi lại • Bắc: Cổng • Trái: Tướng • Phải: Shop"
-	hint.position = Vector2(10, 246)
-	hint.size = Vector2(348, 18)
-	hint.add_theme_font_size_override("font_size", 8)
+	hint.text = "WASD/Kéo: Di chuyển • Bắc: Cổng • Trái: Tướng • Phải: Shop"
+	hint.position = Vector2(80, 250)
+	hint.size = Vector2(280, 16)
+	hint.add_theme_font_size_override("font_size", 7)
 	hint.add_theme_color_override("font_color", Color(0.92, 0.94, 1.0, 0.95))
 	add_child(hint)
 
@@ -132,6 +137,10 @@ func _open_zone(zone_id: StringName) -> void:
 		hall_modals.open_heroes()
 	elif zone_id == &"shop":
 		hall_modals.open_shop()
+	elif zone_id == &"quests":
+		hall_modals.open_quests()
+	elif zone_id == &"inventory":
+		hall_modals.open_inventory()
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -146,9 +155,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 func _refresh_hud() -> void:
 	var h: HeroData = GameState.get_selected_hero()
-	var ppath: String = "res://assets/portraits/portrait_%s.png" % String(h.id)
-	_portrait_rect.texture = load(ppath) as Texture2D if ResourceLoader.exists(ppath) else null
-	_top_lbl.text = "%s | V:%d | T%d/10 | HS:%d/3" % [
-		h.display_name, GameState.gold, int(SaveManager.data["max_unlocked_stage"]), GameState.get_revive_potions()
+	_portrait_rect.texture = _Cache.get_portrait(String(h.id))
+	_top_lbl.text = "Lv.%d | %s | V:%d | T%d/10" % [
+		_Prog.get_player_level(), h.display_name, GameState.gold, int(SaveManager.data["max_unlocked_stage"])
 	]
-	_mute_btn.text = "Loa: TẮT" if GameState.is_sfx_muted() else "Loa: BẬT"
+	_mute_btn.text = "Loa:TẮT" if GameState.is_sfx_muted() else "Loa:BẬT"

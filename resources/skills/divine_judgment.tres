@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="SkillData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/skill_data.gd" id="1_skill"]
+
+[resource]
+script = ExtResource("1_skill")
+id = &"divine_judgment"
+display_name = "Thánh Phán Quang Lâm"
+short_label = "P.QUANG"
+accent_color = Color(1, 0.9, 0.4, 1)
+mana_cost = 38.0
+cooldown_sec = 11.0
+base_power = 92.0
+aoe_radius = 54.0
+target_mode = 1
+lore_line = "Kỹ năng ẩn của Hậu Duệ Thép, giáng cột thánh quang phá giáp và hồi máu."
+windup_sec = 0.18
+impact_delay_sec = 0.14
+active_sec = 0.3
+hitstop_sec = 0.08
+shake_px = 6.5
+vfx_sheet_id = "holy__holy-pillar"
+status_id = "stun"
+status_duration = 1.6
+synergy_trigger = "shield"
+synergy_bonus = "break_stun_heal10"
+is_hidden = true
+hero_class = &"paladin"

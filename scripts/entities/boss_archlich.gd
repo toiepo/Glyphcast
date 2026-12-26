@@ -1,6 +1,8 @@
 class_name BossArchlich
 extends EnemyBase
 
+const _BossHelper := preload("res://scripts/entities/enemy_combat_helper.gd")
+
 enum Phase { P1_FAN, P2_ICE_SHIELD, P3_TEMPEST }
 
 var _phase: Phase = Phase.P1_FAN
@@ -36,11 +38,12 @@ func _tick_ai(delta: float, player: PlayerEntity, speed_mult: float) -> void:
 			BoxVfx.spawn_ring(vfx_parent, global_position, 72.0, Color(1.0, 0.3, 0.45), 0.35)
 			BoxVfx.spawn_text(vfx_parent, global_position + Vector2(0, -30), "CUỒNG NỘ!", Color(1.0, 0.35, 0.45), 9)
 
-	# Giữ khoảng cách lơ lửng phía trên
-	var target_pos := Vector2(arena_bounds.get_center().x + sin(Time.get_ticks_msec() * 0.001) * 58.0, arena_bounds.position.y + 68.0)
-	var to_t: Vector2 = target_pos - global_position
-	if to_t.length() > 4.0:
-		global_position += to_t.normalized() * data.move_speed * speed_mult * delta
+	# Giữ khoảng cách lơ lửng phía trên trong vùng an toàn Rect2(170, 74, 140, 56)
+	if not status.is_rooted():
+		var target_pos := Vector2(arena_bounds.get_center().x + sin(Time.get_ticks_msec() * 0.001) * 58.0, arena_bounds.position.y + 68.0)
+		var to_t: Vector2 = target_pos - global_position
+		if to_t.length() > 4.0:
+			_BossHelper.move_steered(self, to_t.normalized(), data.move_speed * speed_mult * delta)
 
 	_orb_cd -= delta
 	if _orb_cd <= 0.0:

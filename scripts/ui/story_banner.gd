@@ -123,6 +123,10 @@ func _get_portrait_for_speaker(speaker: String) -> Texture2D:
 		key = "iron_paladin"
 	elif speaker.contains("Gác Bắc"):
 		key = "frost_stalker"
+	elif speaker.contains("Lãng Kiếm Khách"):
+		key = "sword_master"
+	elif speaker.contains("Xạ Thủ Rừng Cổ"):
+		key = "sylvan_ranger"
 	elif speaker.contains("Iron Warden"):
 		key = "iron_warden"
 	elif speaker.contains("Malakor") or speaker.contains("Archlich"):
@@ -131,7 +135,6 @@ func _get_portrait_for_speaker(speaker: String) -> Texture2D:
 		return null
 	if _portrait_cache.has(key):
 		return _portrait_cache[key] as Texture2D
-	var path: String = "res://assets/portraits/portrait_%s.png" % key
-	var tex: Texture2D = load(path) as Texture2D if ResourceLoader.exists(path) else null
+	var tex: Texture2D = ProceduralSpriteCache.get_portrait(key)
 	_portrait_cache[key] = tex
 	return tex

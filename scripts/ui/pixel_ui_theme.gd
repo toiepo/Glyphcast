@@ -26,7 +26,7 @@ static func get_theme() -> Theme:
 		"focus": "res://assets/ui/btn_hover.png",
 	}
 	for state_name in btn_map.keys():
-		var sb := _make_box(String(btn_map[state_name]), 6, 6, 3, 6, 4)
+		var sb := _make_box(String(btn_map[state_name]), 6, 5, 2, 5, 3)
 		if sb != null:
 			th.set_stylebox(state_name, "Button", sb)
 
@@ -50,7 +50,7 @@ static func apply_to_tree(ctrl: Control) -> void:
 	if ctrl == null:
 		return
 	ctrl.theme = get_theme()
-	ctrl.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	ctrl.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 
 
 static func make_panel_box(kind: String = "gold") -> StyleBoxTexture:
@@ -61,7 +61,7 @@ static func make_panel_box(kind: String = "gold") -> StyleBoxTexture:
 		path = "res://assets/ui/panel_teal.png"
 	elif kind == "crimson":
 		path = "res://assets/ui/panel_crimson.png"
-	var sb := _make_box(path, 6, 7, 7, 7, 7)
+	var sb := _make_box(path, 7, 6, 4, 6, 4)
 	_panel_cache[kind] = sb
 	return sb
 
@@ -82,8 +82,8 @@ static func _make_box(tex_path: String, tex_margin: float, cl: float, ct: float,
 	sb.content_margin_top = ct
 	sb.content_margin_right = cr
 	sb.content_margin_bottom = cb
-	sb.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_TILE_FIT
-	sb.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_TILE_FIT
+	sb.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH
+	sb.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH
 	return sb
 
 

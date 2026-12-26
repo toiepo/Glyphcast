@@ -31,7 +31,9 @@ $expected = @(
     "02_modal_heroes.png",
     "03_modal_shop.png",
     "04_modal_gate.png",
-    "05_combat.png"
+    "05_combat.png",
+    "06_modal_quests.png",
+    "07_modal_inventory.png"
 )
 
 foreach ($name in $expected) {
@@ -103,5 +105,5 @@ if ((-not $captureDone) -or ($exitCode -ne 0 -and -not $isBenignDriverTeardown) 
     exit 1
 }
 
-Write-Host "CAPTURE RESULT: PASSED (5 snapshots in $snapDir)" -ForegroundColor Green
+Write-Host "CAPTURE RESULT: PASSED (7 snapshots in $snapDir)" -ForegroundColor Green
 exit 0

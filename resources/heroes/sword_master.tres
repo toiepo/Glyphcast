@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="HeroData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/hero_data.gd" id="1_hero"]
+
+[resource]
+script = ExtResource("1_hero")
+id = &"sword_master"
+display_name = "Lãng Kiếm Khách"
+role_title = "Kiếm Khách Đoạn Phong"
+lore_line = "Kiếm khách lang thang truy tìm kiếm pháp thất truyền trong hầm ngục cổ."
+body_color = Color(0.95, 0.5, 0.26, 1)
+trim_color = Color(0.98, 0.86, 0.48, 1)
+base_hp = 112.0
+base_speed = 88.0
+base_auto_dmg = 12.0
+base_auto_rate = 1.75
+base_mana_regen = 3.2
+default_loadout = PackedStringArray("crescent_parry", "tempest_iaido", "whirlwind_blade", "heaven_cleave")
+hero_class = &"swordmaster"
+unlocked_by_default = false
+unlock_gold_cost = 650
+unlock_req_player_level = 4
+unlock_quest_id = &"quest_unlock_sword_master"
+signature_name = "Kiếm Tâm Vô Khuyết"
+signature_desc = "+12% sát thương Kiếm Khí đòn 3, +1.5/s Chảy Máu, +4px độ rộng sóng kiếm mỗi cấp."
+hidden_skill_id = &"phantom_nine_slashes"

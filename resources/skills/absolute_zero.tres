@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="SkillData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/skill_data.gd" id="1_skill"]
+
+[resource]
+script = ExtResource("1_skill")
+id = &"absolute_zero"
+display_name = "Tuyệt Đối Hàn Băng"
+short_label = "T.HÀN"
+accent_color = Color(0.4, 0.92, 1, 1)
+mana_cost = 38.0
+cooldown_sec = 11.0
+base_power = 78.0
+aoe_radius = 76.0
+target_mode = 2
+lore_line = "Kỹ năng ẩn của Kẻ Gác Bắc, đóng băng toàn bộ kẻ địch xung quanh."
+windup_sec = 0.16
+impact_delay_sec = 0.12
+active_sec = 0.3
+hitstop_sec = 0.075
+shake_px = 5.5
+vfx_sheet_id = "ice__frost-nova"
+status_id = "frozen"
+status_duration = 3.0
+synergy_trigger = "frozen"
+synergy_bonus = "shatter_3s"
+is_hidden = true
+hero_class = &"assassin"

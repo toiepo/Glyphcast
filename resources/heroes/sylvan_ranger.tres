@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="HeroData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/hero_data.gd" id="1_hero"]
+
+[resource]
+script = ExtResource("1_hero")
+id = &"sylvan_ranger"
+display_name = "Xạ Thủ Rừng Cổ"
+role_title = "Xạ Thủ Rừng Thiêng"
+lore_line = "Người bảo hộ rừng thiêng mang cung cổ thanh tẩy tro độc từ ngai sâu."
+body_color = Color(0.34, 0.88, 0.48, 1)
+trim_color = Color(0.84, 0.98, 0.62, 1)
+base_hp = 92.0
+base_speed = 92.0
+base_auto_dmg = 10.5
+base_auto_rate = 1.85
+base_mana_regen = 3.4
+default_loadout = PackedStringArray("thorn_snare", "piercing_gale_arrow", "emerald_arrow_rain", "spirit_wind_step")
+hero_class = &"ranger"
+unlocked_by_default = false
+unlock_gold_cost = 850
+unlock_req_player_level = 5
+unlock_quest_id = &"quest_unlock_sylvan_ranger"
+signature_name = "Mắt Ưng Rừng Sâu"
+signature_desc = "+5% sát thương tầm xa (>95px), +15px/s tốc bay tên, +1.5/s Độc mỗi cấp."
+hidden_skill_id = &"verdant_skyfall"

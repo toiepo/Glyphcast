@@ -6,7 +6,7 @@
 script = ExtResource("1_enemy")
 id = &"iron_warden"
 display_name = "Iron Warden"
-archetype = 4
+archetype = 5
 box_size = Vector2(32, 32)
 body_color = Color(0.769, 0.271, 0.357, 1)
 accent_color = Color(1, 0.831, 0.278, 1)
