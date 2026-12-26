@@ -22,7 +22,9 @@ static func _thorn_snare(ex: SkillExecutor, skill: SkillData, mult: float, is_aw
 	ex.schedule_impact(delay, func():
 		if not ex.can_apply_impact(): return
 		BoxVfx.spawn_ring(ex.vfx_parent, center, skill.aoe_radius, skill.accent_color, 0.3)
-		SkillVfxPlayer.spawn(ex.vfx_parent, skill.vfx_sheet_id, center, Color(0.45, 0.96, 0.5), 0.58, 0.0, true, 1.7)
+		BoxVfx.spawn_ring(ex.vfx_parent, center, skill.aoe_radius * 0.58, Color(0.26, 0.76, 0.34), 0.36)
+		SkillVfxPlayer.spawn_timed(ex.vfx_parent, skill.vfx_sheet_id, center, Color(0.24, 0.74, 0.32, 0.92), 0.62, 0.48, 0.0, false, 12)
+		SkillVfxPlayer.spawn_timed(ex.vfx_parent, skill.vfx_sheet_id, center, Color(0.55, 1.0, 0.46, 0.85), 0.56, 0.48, 0.5, true, 13)
 		var pdps: float = 6.0 + _poison_bonus(); var hits: int = 0
 		for e in SkillExecutorHelpers.alive_enemies(ex.get_tree()):
 			if e.global_position.distance_to(center) <= skill.aoe_radius:
@@ -42,7 +44,7 @@ static func _gale_arrow(ex: SkillExecutor, skill: SkillData, mult: float, is_awk
 		var spd: float = 295.0 + float(_Stats.get_sig_level(&"sylvan_ranger")) * 15.0
 		var proj_parent: Node2D = p.projectiles_parent if p.projectiles_parent != null else ex.vfx_parent
 		var obs: Node2D = SkillExecutorHelpers.get_obstacles(ex.controller, ex.get_tree())
-		SkillVfxPlayer.spawn(ex.vfx_parent, skill.vfx_sheet_id, p.global_position + dir * 16.0, Color(0.5, 1.0, 0.6), 0.45, dir.angle(), true, 1.8)
+		SkillVfxPlayer.spawn_timed(ex.vfx_parent, skill.vfx_sheet_id, p.global_position + dir * 16.0, Color(0.46, 1.0, 0.58), 0.46, 0.36, dir.angle(), true, 12)
 		SkillExecutorHelpers.spawn_gale_arrow(proj_parent, ex.vfx_parent, obs, p.global_position, dir, spd, skill.base_power * mult, 99, true, 5.0 + _poison_bonus(), _range_bonus(), Callable())
 		ex.trigger_impact_hitstop(skill, is_awk, res); EventBus.skill_impact_applied.emit(skill.id, p.global_position, 0)
 	)
@@ -57,7 +59,7 @@ static func _arrow_rain(ex: SkillExecutor, skill: SkillData, mult: float, is_awk
 		ex.schedule_impact(w0 + float(wave) * step, func():
 			if not ex.can_apply_impact(): return
 			BoxVfx.spawn_ring(ex.vfx_parent, target_pos, skill.aoe_radius * 0.9, skill.accent_color, 0.22)
-			SkillVfxPlayer.spawn(ex.vfx_parent, skill.vfx_sheet_id, target_pos, Color(0.45, 0.98, 0.56), 0.7, float(wave) * 0.8, true, 1.8)
+			SkillVfxPlayer.spawn_timed(ex.vfx_parent, skill.vfx_sheet_id, target_pos, Color(0.4, 0.96, 0.52), 0.7, 0.38, float(wave) * 0.8, true, 12)
 			for e in SkillExecutorHelpers.alive_enemies(ex.get_tree()):
 				if e.global_position.distance_to(target_pos) <= skill.aoe_radius:
 					e.take_damage(wave_dmg, true, false); e.status.apply_poison(4.0, pdps)
@@ -78,7 +80,8 @@ static func _wind_step(ex: SkillExecutor, skill: SkillData, mult: float, is_awk:
 	p.heal(p.max_hp * 0.18); p.activate_speed_buff(3.0, 1.25); p.grant_dash_invuln(0.3)
 	p.global_position = SkillExecutorHelpers.resolve_dash_dest(ex.controller, origin + away_dir * skill.aoe_radius, p)
 	BoxVfx.spawn_bolt(ex.vfx_parent, origin, p.global_position, skill.accent_color, 0.22)
-	SkillVfxPlayer.spawn(ex.vfx_parent, skill.vfx_sheet_id, p.global_position, Color(0.6, 1.0, 0.72), 0.55, 0.0, true, 1.6)
+	SkillVfxPlayer.spawn_timed(ex.vfx_parent, skill.vfx_sheet_id, origin, Color(0.48, 0.98, 0.66), 0.44, 0.38, 0.0, true, 12)
+	SkillVfxPlayer.spawn_timed(ex.vfx_parent, skill.vfx_sheet_id, p.global_position, Color(0.6, 1.0, 0.72), 0.55, 0.42, 0.0, true, 12)
 	ex.schedule_impact(maxf(0.08, skill.windup_sec), func():
 		if not ex.can_apply_impact(): return
 		BoxVfx.spawn_ring(ex.vfx_parent, origin, 44.0, skill.accent_color, 0.24)
@@ -90,13 +93,19 @@ static func _wind_step(ex: SkillExecutor, skill: SkillData, mult: float, is_awk:
 
 static func _verdant_skyfall(ex: SkillExecutor, skill: SkillData, mult: float, is_awk: bool, res: StringName) -> void:
 	var target_pos: Vector2 = ex.find_target_pos(skill)
-	var delay: float = maxf(0.08, skill.windup_sec + skill.impact_delay_sec)
+	var windup: float = maxf(0.08, skill.windup_sec)
+	var delay: float = maxf(0.08, windup + skill.impact_delay_sec)
 	ex.spawn_telegraph(target_pos, skill.aoe_radius, skill.accent_color, delay)
+	BoxVfx.spawn_bolt(ex.vfx_parent, target_pos + Vector2(12.0, -56.0), target_pos, Color(0.55, 1.0, 0.58), windup)
+	ex.schedule_impact(windup, func():
+		if not ex.can_apply_impact(): return
+		SkillVfxPlayer.spawn_timed(ex.vfx_parent, skill.vfx_sheet_id, target_pos, Color(0.42, 1.0, 0.52), 0.72, 0.48, 0.0, true, 12)
+	)
 	ex.schedule_impact(delay, func():
 		if not ex.can_apply_impact(): return
 		BoxVfx.spawn_ring(ex.vfx_parent, target_pos, skill.aoe_radius, skill.accent_color, 0.36)
-		SkillVfxPlayer.spawn(ex.vfx_parent, skill.vfx_sheet_id, target_pos, Color(0.45, 1.0, 0.52), 0.75, 0.0, true, 1.6)
-		SkillVfxPlayer.spawn(ex.vfx_parent, "ice__blizzard-vortex", target_pos, Color(0.6, 1.0, 0.55), 0.75, 0.0, true, 1.7)
+		SkillVfxPlayer.spawn_timed(ex.vfx_parent, "ice__blizzard-vortex", target_pos, Color(0.24, 0.78, 0.36, 0.92), 0.78, 0.54, 0.0, false, 12)
+		SkillVfxPlayer.spawn_timed(ex.vfx_parent, "ice__blizzard-vortex", target_pos, Color(0.6, 1.0, 0.55), 0.74, 0.54, 0.4, true, 13)
 		var pdps: float = 12.0 + _poison_bonus(); var hits: int = 0
 		for e in SkillExecutorHelpers.alive_enemies(ex.get_tree()):
 			if e.global_position.distance_to(target_pos) <= skill.aoe_radius:

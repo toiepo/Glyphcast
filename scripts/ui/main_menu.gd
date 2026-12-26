@@ -9,6 +9,7 @@ var bgm: ProceduralBgm = null
 var _joystick: FloatingJoystick = null
 var _portrait_rect: TextureRect = null
 var _top_lbl: Label = null
+var _gold_lbl: Label = null
 var _mute_btn: Button = null
 var _interact_btn: Button = null
 var _active_zone: StringName = &""
@@ -64,18 +65,18 @@ func _build_hud() -> void:
 	var top := PanelContainer.new()
 	top.add_theme_stylebox_override("panel", PixelUiTheme.make_panel_box("gold"))
 	top.position = Vector2(6, 3)
-	top.size = Vector2(468, 28)
+	top.size = Vector2(468, 29)
 	add_child(top)
 
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 2)
+	row.add_theme_constant_override("separation", 3)
 	top.add_child(row)
 
 	_portrait_rect = TextureRect.new()
 	_portrait_rect.custom_minimum_size = Vector2(18, 18)
 	_portrait_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_portrait_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_portrait_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_portrait_rect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	row.add_child(_portrait_rect)
 
 	_top_lbl = Label.new()
@@ -83,21 +84,30 @@ func _build_hud() -> void:
 	_top_lbl.clip_text = true
 	_top_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_top_lbl.add_theme_font_size_override("font_size", 8)
-	_top_lbl.add_theme_color_override("font_color", Color(1.0, 0.95, 0.72))
+	_top_lbl.add_theme_color_override("font_color", Color(1.0, 0.97, 0.91))
+	_top_lbl.add_theme_constant_override("outline_size", 2)
 	row.add_child(_top_lbl)
 
-	for entry in [["Tướng", "heroes", 38], ["Túi", "inventory", 30], ["N.Vụ", "quests", 34], ["Shop", "shop", 34], ["Cổng", "gate", 34]]:
+	_gold_lbl = Label.new()
+	_gold_lbl.add_theme_font_size_override("font_size", 8)
+	_gold_lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.36))
+	_gold_lbl.add_theme_constant_override("outline_size", 2)
+	row.add_child(_gold_lbl)
+
+	for entry in [["Tướng", "heroes", 36], ["Túi", "inventory", 28], ["N.Vụ", "quests", 32], ["Shop", "shop", 32], ["Cổng", "gate", 32]]:
 		var b := Button.new()
 		b.text = String(entry[0])
-		b.custom_minimum_size = Vector2(int(entry[2]), 18)
-		b.add_theme_font_size_override("font_size", 7)
+		b.custom_minimum_size = Vector2(int(entry[2]), 19)
+		b.add_theme_font_size_override("font_size", 8)
+		PixelUiTheme.style_button(b, "normal")
 		var zone: String = String(entry[1])
 		b.pressed.connect(func(): _open_zone(StringName(zone)))
 		row.add_child(b)
 
 	_mute_btn = Button.new()
-	_mute_btn.custom_minimum_size = Vector2(46, 18)
-	_mute_btn.add_theme_font_size_override("font_size", 7)
+	_mute_btn.custom_minimum_size = Vector2(42, 19)
+	_mute_btn.add_theme_font_size_override("font_size", 8)
+	PixelUiTheme.style_button(_mute_btn, "normal")
 	_mute_btn.pressed.connect(func():
 		GameState.toggle_sfx_muted()
 		if bgm != null:
@@ -110,18 +120,35 @@ func _build_hud() -> void:
 	_interact_btn.visible = false
 	_interact_btn.position = Vector2(364, 224)
 	_interact_btn.size = Vector2(104, 34)
-	_interact_btn.modulate = Color(1.0, 0.88, 0.35)
 	_interact_btn.add_theme_font_size_override("font_size", 9)
+	PixelUiTheme.style_button(_interact_btn, "gold")
 	_interact_btn.pressed.connect(func(): _open_zone(_active_zone))
 	add_child(_interact_btn)
 
+	var hint_pill := PanelContainer.new()
+	hint_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var pill_sb := StyleBoxFlat.new()
+	pill_sb.bg_color = Color(0.06, 0.05, 0.10, 0.88)
+	pill_sb.border_color = Color(0.72, 0.56, 0.24, 0.72)
+	pill_sb.set_border_width_all(1)
+	pill_sb.set_corner_radius_all(4)
+	pill_sb.content_margin_left = 8.0
+	pill_sb.content_margin_right = 8.0
+	pill_sb.content_margin_top = 2.0
+	pill_sb.content_margin_bottom = 2.0
+	hint_pill.add_theme_stylebox_override("panel", pill_sb)
+	hint_pill.position = Vector2(92, 248)
+	hint_pill.size = Vector2(262, 18)
+	add_child(hint_pill)
+
 	var hint := Label.new()
-	hint.text = "WASD/Kéo: Di chuyển • Bắc: Cổng • Trái: Tướng • Phải: Shop"
-	hint.position = Vector2(80, 250)
-	hint.size = Vector2(280, 16)
+	hint.text = "WASD/Kéo: Đi • Bắc: Cổng • Trái: Tướng • Phải: Shop"
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	hint.add_theme_font_size_override("font_size", 7)
-	hint.add_theme_color_override("font_color", Color(0.92, 0.94, 1.0, 0.95))
-	add_child(hint)
+	hint.add_theme_color_override("font_color", Color(0.96, 0.95, 0.92))
+	hint.add_theme_constant_override("outline_size", 2)
+	hint_pill.add_child(hint)
 
 
 func _on_zone_changed(zone_id: StringName, prompt_text: String) -> void:
@@ -156,7 +183,6 @@ func _unhandled_key_input(event: InputEvent) -> void:
 func _refresh_hud() -> void:
 	var h: HeroData = GameState.get_selected_hero()
 	_portrait_rect.texture = _Cache.get_portrait(String(h.id))
-	_top_lbl.text = "Lv.%d | %s | V:%d | T%d/10" % [
-		_Prog.get_player_level(), h.display_name, GameState.gold, int(SaveManager.data["max_unlocked_stage"])
-	]
+	_top_lbl.text = "Lv.%d %s" % [_Prog.get_player_level(), h.display_name]
+	_gold_lbl.text = "V:%d • T%d/10" % [GameState.gold, int(SaveManager.data["max_unlocked_stage"])]
 	_mute_btn.text = "Loa:TẮT" if GameState.is_sfx_muted() else "Loa:BẬT"

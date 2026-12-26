@@ -90,6 +90,99 @@ func _wait_combat(cc: CombatController, sec: float) -> void:
 	await get_tree().create_timer(sec, false, false, false).timeout
 
 
+func _extract_atlas_image(sf: SpriteFrames, anim: StringName, frame_idx: int) -> Image:
+	if sf == null or not sf.has_animation(anim) or frame_idx < 0 or frame_idx >= sf.get_frame_count(anim):
+		return null
+	var tex := sf.get_frame_texture(anim, frame_idx)
+	if tex is AtlasTexture:
+		var at := tex as AtlasTexture
+		if at.atlas == null:
+			return null
+		var full_img: Image = at.atlas.get_image()
+		if full_img == null:
+			return null
+		var img: Image = full_img.get_region(Rect2i(at.region))
+		img.convert(Image.FORMAT_RGBA8)
+		return img
+	if tex != null:
+		var img2: Image = tex.get_image()
+		if img2 != null:
+			img2.convert(Image.FORMAT_RGBA8)
+		return img2
+	return null
+
+
+func _count_atlas_frame_diff(sf: SpriteFrames, anim: StringName, idx_a: int, idx_b: int) -> int:
+	var img_a: Image = _extract_atlas_image(sf, anim, idx_a)
+	var img_b: Image = _extract_atlas_image(sf, anim, idx_b)
+	if img_a == null or img_b == null:
+		return -1
+	var w: int = mini(img_a.get_width(), img_b.get_width())
+	var h: int = mini(img_a.get_height(), img_b.get_height())
+	if img_a.get_width() != img_b.get_width() or img_a.get_height() != img_b.get_height():
+		img_a = img_a.get_region(Rect2i(0, 0, w, h))
+		img_b = img_b.get_region(Rect2i(0, 0, w, h))
+	var da: PackedByteArray = img_a.get_data()
+	var db: PackedByteArray = img_b.get_data()
+	var n: int = mini(da.size(), db.size())
+	var diff_pixels: int = 0
+	var i: int = 0
+	while i + 3 < n:
+		var delta_rgba: int = absi(da[i] - db[i]) + absi(da[i + 1] - db[i + 1]) + absi(da[i + 2] - db[i + 2]) + absi(da[i + 3] - db[i + 3])
+		if delta_rgba > 20:
+			diff_pixels += 1
+		i += 4
+	return diff_pixels
+
+
+func _has_visible_label_descendant(node: Node) -> bool:
+	for ch in node.get_children():
+		if ch is Label and (ch as Label).visible and not (ch as Label).text.is_empty():
+			return true
+		if ch is CanvasItem and (ch as CanvasItem).visible and _has_visible_label_descendant(ch):
+			return true
+	return false
+
+
+func _collect_ui_issues(node: Node, viewport_rect: Rect2, out_issues: Array[String], in_scroll: bool = false) -> void:
+	if node == null:
+		return
+	if node is CanvasItem and not (node as CanvasItem).visible:
+		return
+	var next_in_scroll: bool = in_scroll or (node is ScrollContainer)
+	if node is Label:
+		var lbl := node as Label
+		var fsz: int = lbl.get_theme_font_size("font_size")
+		if fsz < 7:
+			out_issues.append("Label '%s' ('%s') font_size=%d < 7" % [lbl.name, lbl.text, fsz])
+		if not next_in_scroll and lbl.size.x > 0.0 and lbl.size.y > 0.0:
+			var lr: Rect2 = lbl.get_global_rect()
+			if not viewport_rect.encloses(lr):
+				out_issues.append("Label '%s' rect %s outside %s" % [lbl.name, str(lr), str(viewport_rect)])
+	elif node is Button:
+		var btn := node as Button
+		var has_txt: bool = (not btn.text.is_empty()) or _has_visible_label_descendant(btn)
+		if has_txt and (btn.modulate.r < 0.99 or btn.modulate.g < 0.99 or btn.modulate.b < 0.99):
+			out_issues.append("Button '%s' ('%s') has darkened modulate %s" % [btn.name, btn.text, str(btn.modulate)])
+		if not btn.text.is_empty():
+			var bfsz: int = btn.get_theme_font_size("font_size")
+			if bfsz < 7:
+				out_issues.append("Button '%s' ('%s') font_size=%d < 7" % [btn.name, btn.text, bfsz])
+		if not next_in_scroll and btn.size.x > 0.0 and btn.size.y > 0.0:
+			var br: Rect2 = btn.get_global_rect()
+			if not viewport_rect.encloses(br):
+				out_issues.append("Button '%s' rect %s outside %s" % [btn.name, str(br), str(viewport_rect)])
+	elif node is PanelContainer and not next_in_scroll:
+		var pc := node as PanelContainer
+		if pc.size.x > 0.0 and pc.size.y > 0.0:
+			var pr: Rect2 = pc.get_global_rect()
+			if not viewport_rect.encloses(pr):
+				out_issues.append("PanelContainer '%s' rect %s outside %s" % [pc.name, str(pr), str(viewport_rect)])
+
+	for ch in node.get_children():
+		_collect_ui_issues(ch, viewport_rect, out_issues, next_in_scroll)
+
+
 func _run_all() -> void:
 	print("=== GLYPHCAST V4.0 AUTOMATED QA SUITE ===")
 	_backup_save()
@@ -130,12 +223,20 @@ func _suite_1_data_assets_and_maps() -> void:
 		_assert(not seen_classes.has(cls), "Hero %s has distinct class %s" % [String(hid), cls])
 		seen_classes[cls] = true
 
-		# ProceduralSpriteCache hero portrait + SpriteFrames
+		# ProceduralSpriteCache hero portrait + SpriteFrames (M1: 4+ distinct frames for idle/walk/attack/cast)
 		var portrait: Texture2D = _Cache.get_portrait(String(hid))
 		_assert(portrait != null, "ProceduralSpriteCache portrait exists for %s" % String(hid))
 		var sf: SpriteFrames = _Cache.get_hero_frames(String(hid))
-		_assert(sf != null and sf.has_animation(&"idle") and sf.has_animation(&"walk") and sf.has_animation(&"attack"),
-			"ProceduralSpriteCache hero SpriteFrames has idle/walk/attack for %s" % String(hid))
+		var hero_anims_ok: bool = (sf != null and sf.has_animation(&"idle") and sf.has_animation(&"walk") and sf.has_animation(&"attack") and sf.has_animation(&"cast"))
+		_assert(hero_anims_ok, "M1: Hero SpriteFrames has idle/walk/attack/cast for %s" % String(hid))
+		if hero_anims_ok:
+			for anim_n in [&"idle", &"walk", &"attack", &"cast"]:
+				var fc: int = sf.get_frame_count(anim_n)
+				_assert(fc >= 4, "M1: Hero %s anim '%s' has >= 4 frames (got %d)" % [String(hid), String(anim_n), fc])
+				if fc >= 4:
+					for fi in range(3):
+						var diff_px: int = _count_atlas_frame_diff(sf, anim_n, fi, fi + 1)
+						_assert(diff_px > 100, "M1: Hero %s '%s' frames %d vs %d distinct (%d px diff > 100)" % [String(hid), String(anim_n), fi, fi + 1, diff_px])
 
 		_assert(h.default_loadout.size() == 4, "Hero %s has 4 base skills" % String(hid))
 		for s in h.default_loadout:
@@ -180,6 +281,35 @@ func _suite_1_data_assets_and_maps() -> void:
 		if not entry.is_empty():
 			var sf_fx := entry["frames"] as SpriteFrames
 			_assert(sf_fx != null and sf_fx.get_frame_count(&"fx") > 0, "pixelfx sheet has frames: %s" % vid)
+
+	# M1: All 25 skills load valid SkillVfxPlayer frames and spawn VFX nodes cleanly
+	var vfx_test_root := Node2D.new()
+	add_child(vfx_test_root)
+	for sk_key in GameState.all_skills.keys():
+		var sk_obj := GameState.all_skills[sk_key] as SkillData
+		_assert(sk_obj != null and not sk_obj.vfx_sheet_id.is_empty(), "M1: Skill %s has non-empty vfx_sheet_id" % String(sk_key))
+		if sk_obj != null and not sk_obj.vfx_sheet_id.is_empty():
+			var sk_entry: Dictionary = SkillVfxPlayer._get_or_load_sheet(sk_obj.vfx_sheet_id)
+			var sk_sf := sk_entry.get("frames", null) as SpriteFrames
+			_assert(sk_sf != null and sk_sf.get_frame_count(&"fx") > 0, "M1: Skill %s VFX '%s' has frame_count > 0" % [String(sk_key), sk_obj.vfx_sheet_id])
+			var vfx_node := SkillVfxPlayer.spawn(vfx_test_root, sk_obj.vfx_sheet_id, Vector2(240, 135), sk_obj.accent_color)
+			_assert(vfx_node != null and vfx_node.get_parent() == vfx_test_root, "M1: Skill %s spawns SkillVfxPlayer node cleanly" % String(sk_key))
+	vfx_test_root.queue_free()
+
+	# M2: All 5 enemies & 2 bosses build 4-frame distinct walk & attack SpriteFrames
+	for arch_k in EnemyBase._CHIBI_SPECS.keys():
+		var spec: Array = EnemyBase._CHIBI_SPECS[arch_k]
+		var esf := SpriteSheetBuilder.build_grid_frames(String(spec[0]), int(spec[1]), int(spec[2]), {"walk": [0, 0, 4, 8.0, true], "attack": [1, 0, 4, 11.0, false]})
+		var ok_e: bool = (esf != null and esf.has_animation(&"walk") and esf.has_animation(&"attack"))
+		_assert(ok_e, "M2: Enemy/Boss sheet %s builds walk & attack SpriteFrames" % String(spec[0]))
+		if ok_e:
+			for anim_e in [&"walk", &"attack"]:
+				var efc: int = esf.get_frame_count(anim_e)
+				_assert(efc >= 4, "M2: %s anim '%s' has >= 4 frames (got %d)" % [String(spec[0]), String(anim_e), efc])
+				if efc >= 4:
+					for efi in range(3):
+						var ediff: int = _count_atlas_frame_diff(esf, anim_e, efi, efi + 1)
+						_assert(ediff > 100, "M2: %s '%s' frames %d vs %d distinct (%d px diff > 100)" % [String(spec[0]), String(anim_e), efi, efi + 1, ediff])
 
 	# 10 Stages
 	for st_idx in range(1, 11):
@@ -434,6 +564,7 @@ func _suite_3_combat_sync_skills_and_passives() -> void:
 	var cm_skill: SkillData = GameState.all_skills[&"cinder_meteor"]
 	var hp_cm0: float = rb_gob.hp
 	cc.skill_executor.execute_skill(cm_skill, &"normal")
+	_assert(cc.player._sprite != null and cc.player._sprite.animation == &"cast", "M1: SkillExecutor.execute_skill() sets player._sprite.animation == &'cast'")
 	_assert(rb_gob.hp == hp_cm0, "R5: cinder_meteor deals NO premature damage at t=0")
 	await _wait_combat(cc, cm_skill.windup_sec + cm_skill.impact_delay_sec + 0.1)
 	_assert(rb_gob.hp < hp_cm0 and rb_gob.status.is_burning(), "R5: cinder_meteor applies damage & Burn after delay")
@@ -490,6 +621,7 @@ func _suite_3_combat_sync_skills_and_passives() -> void:
 	var tb_sk: SkillData = GameState.all_skills[&"titan_breaker"]
 	var hp_tb0: float = ip_sh.hp
 	cc.skill_executor.execute_skill(tb_sk, &"normal")
+	_assert(cc.player._sprite != null and cc.player._sprite.animation == &"cast", "M1: iron_paladin execute_skill() sets &'cast' animation")
 	_assert(ip_sh.hp == hp_tb0 and ip_sh.has_active_shield(), "R5: titan_breaker deals NO damage/break at t=0")
 	await _wait_combat(cc, tb_sk.windup_sec + tb_sk.impact_delay_sec + 0.1)
 	_assert(not ip_sh.has_active_shield() and ip_sh.status.is_exposed() and ip_sh.hp < hp_tb0, "R5: titan_breaker breaks shield & damages after delay")
@@ -520,6 +652,7 @@ func _suite_3_combat_sync_skills_and_passives() -> void:
 
 	var fn_sk: SkillData = GameState.all_skills[&"frost_nova"]
 	cc.skill_executor.execute_skill(fn_sk, &"normal")
+	_assert(cc.player._sprite != null and cc.player._sprite.animation == &"cast", "M1: frost_stalker execute_skill() sets &'cast' animation")
 	_assert(cc.player._haste_timer > 0.0, "Frost Stalker passive haste triggered")
 	_assert(not fs_gob.status.is_frozen(), "R5: frost_nova does NOT freeze at t=0")
 	await _wait_combat(cc, fn_sk.windup_sec + fn_sk.impact_delay_sec + 0.1)
@@ -583,6 +716,7 @@ func _suite_3_combat_sync_skills_and_passives() -> void:
 	var hc_sk: SkillData = GameState.all_skills[&"heaven_cleave"]
 	var hp_hc0: float = sm_gob.hp
 	cc.skill_executor.execute_skill(hc_sk, &"normal")
+	_assert(cc.player._sprite != null and cc.player._sprite.animation == &"cast", "M1: sword_master execute_skill() sets &'cast' animation")
 	_assert(sm_gob.hp == hp_hc0, "R5: heaven_cleave deals NO premature damage at t=0")
 	await _wait_combat(cc, hc_sk.windup_sec + hc_sk.impact_delay_sec + 0.1)
 	_assert(sm_gob.hp < hp_hc0, "R5: heaven_cleave damages enemy after windup")
@@ -615,6 +749,7 @@ func _suite_3_combat_sync_skills_and_passives() -> void:
 	var ear_sk: SkillData = GameState.all_skills[&"emerald_arrow_rain"]
 	var hp_ear0: float = sr_gob.hp
 	cc.skill_executor.execute_skill(ear_sk, &"normal")
+	_assert(cc.player._sprite != null and cc.player._sprite.animation == &"cast", "M1: sylvan_ranger execute_skill() sets &'cast' animation")
 	_assert(sr_gob.hp == hp_ear0, "R5: emerald_arrow_rain deals NO premature damage at t=0")
 	await _wait_combat(cc, ear_sk.windup_sec + ear_sk.impact_delay_sec + 0.15)
 	_assert(sr_gob.hp < hp_ear0, "R5: emerald_arrow_rain applies damage after windup/impact")
@@ -659,6 +794,22 @@ func _suite_4_bosses_loot_obstacles_and_story() -> void:
 	_assert(cc.boss_intro != null and cc.boss_intro.visible, "BossIntroPopup opens for Iron Warden")
 	_assert(cc.boss_intro._portrait_tex != null, "BossIntroPopup loads Iron Warden portrait")
 	cc.boss_intro.close_now()
+
+	# M2: BossWarden two-phase windup (frame 0) + _execute_slam strike playback (frame >= 1)
+	warden._slam_active = true
+	warden._slam_timer = 0.0
+	warden._slam_pos = cc.player.global_position
+	_assert(warden.is_windup_charging(), "M2: BossWarden _slam_active reports is_windup_charging() == true")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var w_anim: StringName = warden._sprite.animation if warden._sprite != null else &""
+	var w_frame: int = warden._sprite.frame if warden._sprite != null else -1
+	_assert(w_anim == &"attack" and w_frame == 0, "M2: BossWarden windup holds &'attack' frame 0 (got anim=%s frame=%d paused=%s)" % [String(w_anim), w_frame, str(get_tree().paused)])
+	warden._execute_slam(cc.player)
+	_assert(warden.is_attack_animating() and warden._sprite != null and warden._sprite.animation == &"attack" and warden._sprite.frame >= 1, "M2: BossWarden _execute_slam() triggers &'attack' strike playback")
+	warden.interrupt_action()
+	warden._attack_cd = 0.0
+
 	warden.hp = warden.max_hp * 0.45
 	warden._tick_ai(0.05, cc.player, 1.0)
 	_assert(warden._enraged, "BossWarden enters enraged state below 50% HP")
@@ -685,6 +836,16 @@ func _suite_4_bosses_loot_obstacles_and_story() -> void:
 	lich.setup(ld_res, 1.0, Vector2(240, 100), cc.projectiles_root, cc.vfx_root)
 	_assert(cc.boss_intro != null and cc.boss_intro.visible, "BossIntroPopup opens for Archlich Malakor")
 	cc.boss_intro.close_now()
+
+	# M2: BossArchlich _fire_dark_fan() and _fire_ring_burst() trigger &'attack'
+	lich._fire_dark_fan(cc.player)
+	_assert(lich.is_attack_animating() and lich._sprite != null and lich._sprite.animation == &"attack", "M2: BossArchlich _fire_dark_fan() triggers &'attack'")
+	lich.interrupt_action()
+	if lich._sprite != null:
+		lich._sprite.play(&"walk")
+	lich._fire_ring_burst()
+	_assert(lich.is_attack_animating() and lich._sprite != null and lich._sprite.animation == &"attack", "M2: BossArchlich _fire_ring_burst() triggers &'attack'")
+
 	lich.hp = lich.max_hp * 0.60
 	lich._tick_ai(0.05, cc.player, 1.0)
 	_assert(lich._ice_shield_hp > 0.0, "BossArchlich activates Phase 2 Ice Shield")
@@ -735,6 +896,17 @@ func _suite_4_bosses_loot_obstacles_and_story() -> void:
 	for _f2 in range(6):
 		await get_tree().physics_frame
 	_assert(not pillar_rect.has_point(hw.global_position), "EnemyHexWeaver steered around obstacle without clipping inside rect")
+
+	# M2: EnemyHexWeaver _buffing windup & _cast_ally_buff() strike playback
+	hw._buffing = true
+	hw._buff_timer = 0.0
+	_assert(hw.is_windup_charging(), "M2: EnemyHexWeaver _buffing reports is_windup_charging() == true")
+	await get_tree().physics_frame
+	_assert(hw._sprite != null and hw._sprite.animation == &"attack" and hw._sprite.frame == 0, "M2: EnemyHexWeaver windup holds &'attack' frame 0")
+	hw._buffing = false
+	hw._cast_ally_buff()
+	_assert(hw.is_attack_animating() and hw._sprite != null and hw._sprite.animation == &"attack" and hw._sprite.frame >= 1, "M2: EnemyHexWeaver _cast_ally_buff() triggers &'attack' strike playback")
+
 	hw.queue_free()
 
 	# 4D. StoryData across all 5 heroes
@@ -755,6 +927,25 @@ func _suite_4_bosses_loot_obstacles_and_story() -> void:
 # --- SUITE 5: Hall UI Fixes, Combat HUD Fixes, Modals, Pause & Endless ---
 func _suite_5_ui_layout_modals_pause_and_endless() -> void:
 	print("\n[Suite 5] Hall UI Fixes, Combat HUD Fixes, Modals, Pause, Game Over & Endless")
+	var vp_bounds := Rect2(-1.0, -1.0, 482.0, 272.0)
+
+	# M3: merchant_npc.png 128x128 RGBA with clean transparent outer border
+	var merch_tex := load("res://assets/sprites/chibi/merchant_npc.png") as Texture2D
+	_assert(merch_tex != null, "M3: merchant_npc.png loaded")
+	if merch_tex != null:
+		var mimg: Image = merch_tex.get_image()
+		_assert(mimg != null and mimg.get_width() == 128 and mimg.get_height() == 128, "M3: merchant_npc.png is 128x128 (got %dx%d)" % [mimg.get_width() if mimg else 0, mimg.get_height() if mimg else 0])
+		if mimg != null:
+			_assert(mimg.detect_alpha() != Image.ALPHA_NONE, "M3: merchant_npc.png has RGBA alpha channel")
+			var border_opaque: int = 0
+			for x in range(128):
+				if mimg.get_pixel(x, 0).a > 0.01 or mimg.get_pixel(x, 127).a > 0.01:
+					border_opaque += 1
+			for y in range(128):
+				if mimg.get_pixel(0, y).a > 0.01 or mimg.get_pixel(127, y).a > 0.01:
+					border_opaque += 1
+			_assert(border_opaque == 0, "M3: merchant_npc.png outer border is clean transparent (opaque edge px=%d)" % border_opaque)
+
 	var menu_scene := load("res://scenes/main/main_menu.tscn") as PackedScene
 	var menu_inst := menu_scene.instantiate()
 	get_tree().root.add_child(menu_inst)
@@ -770,12 +961,27 @@ func _suite_5_ui_layout_modals_pause_and_endless() -> void:
 	var joy_rect := Rect2(joy.rest_center - Vector2(joy_r, joy_r), Vector2(joy_r * 2.0, joy_r * 2.0))
 	_assert(not plaque_rect.intersects(joy_rect), "R4: Hall joystick %s does NOT intersect KHU ANH HUNG %s" % [str(joy_rect), str(plaque_rect)])
 
-	# Open all 5 modals
-	menu_inst.hall_modals.open_gate(); _assert(menu_inst.hall_modals.is_any_open(), "Gate modal opens")
-	menu_inst.hall_modals.open_heroes(); _assert(menu_inst.hall_modals.is_any_open(), "Heroes modal opens")
-	menu_inst.hall_modals.open_shop(); _assert(menu_inst.hall_modals.is_any_open(), "Shop modal opens")
-	menu_inst.hall_modals.open_quests(); _assert(menu_inst.hall_modals.is_any_open(), "Quests modal opens")
-	menu_inst.hall_modals.open_inventory(); _assert(menu_inst.hall_modals.is_any_open(), "Inventory modal opens")
+	var hall_issues: Array[String] = []
+	_collect_ui_issues(menu_inst, vp_bounds, hall_issues)
+	_assert(hall_issues.is_empty(), "M3: MainMenu HUD readability & bounds clean (%s)" % ("; ".join(hall_issues) if not hall_issues.is_empty() else "ok"))
+
+	# Open all 5 modals + M3 readability/modulate/bounds checks
+	var modal_checks := [
+		["Gate", func(): menu_inst.hall_modals.open_gate()],
+		["Heroes", func(): menu_inst.hall_modals.open_heroes()],
+		["Shop", func(): menu_inst.hall_modals.open_shop()],
+		["Quests", func(): menu_inst.hall_modals.open_quests()],
+		["Inventory", func(): menu_inst.hall_modals.open_inventory()],
+	]
+	for mc in modal_checks:
+		var m_name: String = String(mc[0])
+		(mc[1] as Callable).call()
+		_assert(menu_inst.hall_modals.is_any_open(), "%s modal opens" % m_name)
+		await get_tree().process_frame
+		var m_issues: Array[String] = []
+		_collect_ui_issues(menu_inst.hall_modals, vp_bounds, m_issues)
+		_assert(m_issues.is_empty(), "M3: %s modal readability/modulate/bounds clean (%s)" % [m_name, "; ".join(m_issues) if not m_issues.is_empty() else "ok"])
+
 	menu_inst.hall_modals.close_all(); _assert(not menu_inst.hall_modals.is_any_open(), "All Hall modals close cleanly")
 	menu_inst.queue_free()
 	await get_tree().process_frame
@@ -800,12 +1006,45 @@ func _suite_5_ui_layout_modals_pause_and_endless() -> void:
 	_assert(cc.skill_bar._skills.size() == 5, "SkillBar activates 5th hidden skill slot when unlocked")
 	_assert(GameState.glyph_charges == 2, "seal_start grants 2/3 glyph charges at run start")
 
-	# Revive Potion -> Pause/Resume -> PerkPicker -> Game Over -> Endless
+	# M3: Combat HUD readability & bounds
+	var hud_ctrl := combat_inst.get_node_or_null("HudLayer/Hud") as Control
+	var hud_issues: Array[String] = []
+	_collect_ui_issues(hud_ctrl, vp_bounds, hud_issues)
+	_assert(hud_issues.is_empty(), "M3: Combat HUD readability/modulate/bounds clean (%s)" % ("; ".join(hud_issues) if not hud_issues.is_empty() else "ok"))
+
+	# Revive Potion -> Pause/Resume -> PerkPicker -> BossIntroPopup -> StoryBanner -> CastOverlay -> Game Over -> Endless
 	cc.player._invuln_timer = 0.0
 	cc.player.take_damage(99999.0, null)
 	_assert(cc.state == CombatController.State.NORMAL and cc.player.hp > 0.0, "Revive potion prevents death & heals player")
 	cc.perk_picker.open_random_choices(); _assert(cc.perk_picker.visible, "PerkPicker opens with 3 choices")
+	await get_tree().process_frame
+	var perk_issues: Array[String] = []
+	_collect_ui_issues(cc.perk_picker, vp_bounds, perk_issues)
+	_assert(perk_issues.is_empty(), "M3: PerkPicker readability/modulate/bounds clean (%s)" % ("; ".join(perk_issues) if not perk_issues.is_empty() else "ok"))
 	cc.perk_picker.visible = false
+
+	# M3: BossIntroPopup, StoryBanner & CastOverlay instantiate & open cleanly within viewport
+	cc.boss_intro.show_boss("iron_warden", "IRON WARDEN", "Cai Ngục Sắt", "\"Đứng lại!\"", Color(0.95, 0.34, 0.4))
+	await get_tree().process_frame
+	var bi_rect: Rect2 = cc.boss_intro.get_global_rect()
+	_assert(cc.boss_intro.visible and bi_rect.size.x >= 470.0 and bi_rect.size.y >= 260.0 and vp_bounds.encloses(bi_rect),
+		"M3: BossIntroPopup opens with full 480x270 rect inside viewport (got %s)" % str(bi_rect))
+	cc.boss_intro.close_now()
+	cc.story_banner.show_line("Kẻ Mang Ấn", "Ánh sáng ấn chú sẽ soi đường.", Color(0.4, 0.9, 1.0), true)
+	await get_tree().process_frame
+	var sb_rect: Rect2 = cc.story_banner.get_global_rect()
+	_assert(cc.story_banner.visible and sb_rect.size.x >= 470.0 and sb_rect.size.y >= 260.0 and vp_bounds.encloses(sb_rect),
+		"M3: StoryBanner opens with full 480x270 rect inside viewport (got %s)" % str(sb_rect))
+	cc.story_banner.close_now()
+	var cast_ov := CastOverlay.new()
+	combat_inst.get_node("HudLayer").add_child(cast_ov)
+	cast_ov.open("CẦU LỬA", Color(1.0, 0.6, 0.2), PackedInt32Array([0, 2, 1, 3]), 1)
+	await get_tree().process_frame
+	var co_rect: Rect2 = cast_ov.get_global_rect()
+	_assert(cast_ov.visible and co_rect.size.x >= 470.0 and co_rect.size.y >= 260.0 and vp_bounds.encloses(co_rect),
+		"M3: CastOverlay opens with full 480x270 rect inside viewport (got %s)" % str(co_rect))
+	cast_ov.close_and_reset()
+	cast_ov.queue_free()
 	cc.toggle_pause(); _assert(get_tree().paused and cc.state == CombatController.State.PAUSED, "Pause enters paused state")
 	cc.toggle_pause(); _assert((not get_tree().paused) and cc.state == CombatController.State.NORMAL, "Resume restores normal state")
 	cc.player._invuln_timer = 0.0

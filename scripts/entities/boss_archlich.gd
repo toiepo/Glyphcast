@@ -58,6 +58,7 @@ func _tick_ai(delta: float, player: PlayerEntity, speed_mult: float) -> void:
 
 
 func _fire_dark_fan(player: PlayerEntity) -> void:
+	trigger_attack_anim(0.42)
 	if projectiles_parent == null:
 		return
 	var base_dir: Vector2 = (player.global_position - global_position).normalized()
@@ -71,6 +72,7 @@ func _fire_dark_fan(player: PlayerEntity) -> void:
 
 
 func _fire_ring_burst() -> void:
+	trigger_attack_anim(0.42)
 	if projectiles_parent == null:
 		return
 	for i in range(8):

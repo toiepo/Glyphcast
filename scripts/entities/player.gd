@@ -22,8 +22,8 @@ var _parry_mana_gain := 25.0; var _oath_dr_timer := 0.0; var _oath_dr_pct := 0.0
 var _speed_buff_timer := 0.0; var _speed_buff_mult := 1.0; var _flash_timer := 0.0; var _orbit_angle := 0.0
 var _locked_target: EnemyBase = null; var _is_dead := false
 var _sprite: AnimatedSprite2D = null; var _flash_mat: ShaderMaterial = null
-var _loaded_hero_id: StringName = &""; var _bob_time := 0.0; var _attack_anim_timer := 0.0
-var _base_sprite_scale := 0.27; var _idle_time := 0.0
+var _loaded_hero_id: StringName = &""; var _bob_time := 0.0; var _attack_anim_timer := 0.0; var _cast_anim_timer := 0.0
+var _base_sprite_scale := 0.27; var _idle_time := 0.0; var _using_chibi_sheet := true
 
 func _ready() -> void:
 	add_to_group("player"); _ensure_collider(); _ensure_sprite()
@@ -56,8 +56,11 @@ func _sync_hero_sprite() -> void:
 	var hero: HeroData = GameState.get_selected_hero()
 	if _loaded_hero_id == hero.id and _sprite.sprite_frames != null: return
 	_loaded_hero_id = hero.id; _sprite.sprite_frames = ProceduralSpriteCache.get_hero_frames(String(hero.id))
-	_base_sprite_scale = 0.27 if ResourceLoader.exists("res://assets/sprites/chibi/hero_%s_sheet.png" % String(hero.id)) else 0.82
+	_using_chibi_sheet = ResourceLoader.exists("res://assets/sprites/chibi/hero_%s_sheet.png" % String(hero.id))
+	_base_sprite_scale = 0.27 if _using_chibi_sheet else 0.82
 	_sprite.scale = Vector2(_base_sprite_scale, _base_sprite_scale)
+	_sprite.position = Vector2(0.0, -7.5 if _using_chibi_sheet else -6.0)
+	_sprite.rotation = 0.0
 	if _sprite.sprite_frames != null: _sprite.play(&"idle")
 
 func sync_hero_mid_run() -> void:
@@ -71,9 +74,21 @@ func _refresh_stats_keep_ratio() -> void:
 	if not _is_dead: hp = clampf(max_hp * ratio, 1.0, max_hp)
 	EventBus.player_stats_changed.emit(hp, max_hp, mana, max_mana)
 
-func play_attack_anim() -> void:
-	_attack_anim_timer = 0.22
-	if _sprite != null and _sprite.sprite_frames != null and _sprite.sprite_frames.has_animation(&"attack"): _sprite.play(&"attack")
+func play_attack_anim(duration: float = 0.28) -> void:
+	_attack_anim_timer = maxf(0.18, duration)
+	if _cast_anim_timer > 0.0:
+		return
+	if _sprite != null and _sprite.sprite_frames != null and _sprite.sprite_frames.has_animation(&"attack"):
+		_sprite.frame = 0
+		_sprite.play(&"attack")
+
+func play_cast_anim(duration: float = 0.34) -> void:
+	_cast_anim_timer = maxf(0.28, duration)
+	if _sprite != null and _sprite.sprite_frames != null:
+		var anim_name: StringName = &"cast" if _sprite.sprite_frames.has_animation(&"cast") else &"attack"
+		if _sprite.sprite_frames.has_animation(anim_name):
+			_sprite.frame = 0
+			_sprite.play(anim_name)
 
 func reset_player(start_pos: Vector2) -> void:
 	var hero: HeroData = GameState.get_selected_hero()
@@ -81,7 +96,8 @@ func reset_player(start_pos: Vector2) -> void:
 	max_hp = _Stats.compute_max_hp(hero); hp = max_hp; mana = MAX_MANA
 	_attack_timer = 0.0; _auto_combo_count = 0; _invuln_timer = 0.0; _parry_timer = 0.0; _parry_mana_gain = 25.0
 	_oath_dr_timer = 0.0; _oath_dr_pct = 0.0; _haste_timer = 0.0; _speed_buff_timer = 0.0; _speed_buff_mult = 1.0
-	_flash_timer = 0.0; _is_dead = false; _locked_target = null; _sync_hero_sprite()
+	_flash_timer = 0.0; _attack_anim_timer = 0.0; _cast_anim_timer = 0.0
+	_is_dead = false; _locked_target = null; _sync_hero_sprite()
 	EventBus.player_stats_changed.emit(hp, max_hp, mana, max_mana); queue_redraw()
 
 func _physics_process(delta: float) -> void:
@@ -93,6 +109,7 @@ func _physics_process(delta: float) -> void:
 	_haste_timer = maxf(0.0, _haste_timer - delta); _speed_buff_timer = maxf(0.0, _speed_buff_timer - delta)
 	if _speed_buff_timer <= 0.0: _speed_buff_mult = 1.0
 	_flash_timer = maxf(0.0, _flash_timer - delta); _attack_anim_timer = maxf(0.0, _attack_anim_timer - delta)
+	_cast_anim_timer = maxf(0.0, _cast_anim_timer - delta)
 	var hero: HeroData = GameState.get_selected_hero()
 	mana = minf(max_mana, mana + _Stats.compute_mana_regen(hero) * delta)
 	var dir: Vector2 = _Stats.read_move_vector(joystick)
@@ -102,7 +119,9 @@ func _physics_process(delta: float) -> void:
 	if _sprite != null:
 		_sprite.flip_h = (_last_facing.x < -0.1)
 		var bs: float = _base_sprite_scale
-		if _attack_anim_timer > 0.0:
+		if _using_chibi_sheet:
+			_sprite.scale = Vector2(bs, bs); _sprite.rotation = 0.0; _sprite.position.y = -7.5
+		elif _attack_anim_timer > 0.0 or _cast_anim_timer > 0.0:
 			_sprite.scale = Vector2(bs * 1.12, bs * 0.92); _sprite.rotation = 0.08 * (-1.0 if _sprite.flip_h else 1.0); _sprite.position.y = -6.0
 		elif dir.length() > 0.1:
 			var hop: float = absf(sin(_bob_time))
@@ -111,8 +130,15 @@ func _physics_process(delta: float) -> void:
 			var br: float = sin(_idle_time * 3.2)
 			_sprite.scale = Vector2(bs * (1.0 - br * 0.025), bs * (1.0 + br * 0.03)); _sprite.rotation = 0.0; _sprite.position.y = -6.0
 		if _sprite.sprite_frames != null:
-			var want: StringName = &"attack" if _attack_anim_timer > 0.0 else (&"walk" if dir.length() > 0.1 else &"idle")
-			if _sprite.animation != want: _sprite.play(want)
+			var want: StringName = &"idle"
+			if _cast_anim_timer > 0.0:
+				want = &"cast" if _sprite.sprite_frames.has_animation(&"cast") else &"attack"
+			elif _attack_anim_timer > 0.0:
+				want = &"attack"
+			elif dir.length() > 0.1:
+				want = &"walk"
+			if _sprite.sprite_frames.has_animation(want) and _sprite.animation != want:
+				_sprite.play(want)
 	if _flash_mat != null: _flash_mat.set_shader_parameter("flash_amount", 1.0 if _flash_timer > 0.0 else 0.0)
 	velocity = dir * _Stats.compute_move_speed(hero) * _speed_buff_mult
 	move_and_slide(); global_position = SkillExecutorHelpers.resolve_dash_dest(controller, global_position, self)
@@ -125,9 +151,10 @@ func _update_auto_attack(delta: float) -> void:
 	_attack_timer = maxf(0.0, _attack_timer - delta)
 	if not (attack_held or Input.is_key_pressed(KEY_SPACE) or Input.is_key_pressed(KEY_J)) or _attack_timer > 0.0: return
 	var rate: float = hero.base_auto_rate * float(GameState.perk_mods.get("auto_rate_mult", 1.0)) * (1.2 if _haste_timer > 0.0 else 1.0)
-	_attack_timer = 1.0 / maxf(0.4, rate); _auto_combo_count += 1; var c_idx: int = _auto_combo_count; play_attack_anim()
+	_attack_timer = 1.0 / maxf(0.4, rate); _auto_combo_count += 1; var c_idx: int = _auto_combo_count
+	play_attack_anim(minf(0.28, _attack_timer * 0.85))
 	if sync_scheduler != null:
-		sync_scheduler.schedule(0.06, func():
+		sync_scheduler.schedule(0.08, func():
 			if _is_dead or not combat_active: return
 			var tgt: EnemyBase = _locked_target if (_locked_target != null and is_instance_valid(_locked_target) and not _locked_target.is_dead) else _Atk.find_nearest_enemy(global_position, get_tree(), rng)
 			_Atk.fire_auto_attack(self, tgt, c_idx)

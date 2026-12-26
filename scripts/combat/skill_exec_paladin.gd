@@ -55,7 +55,8 @@ static func _titan_breaker(ex: SkillExecutor, skill: SkillData, mult: float, is_
 		if not ex.can_apply_impact(): return
 		var dmg: float = skill.base_power * mult
 		BoxVfx.spawn_ring(ex.vfx_parent, center, skill.aoe_radius, skill.accent_color, 0.26)
-		SkillVfxPlayer.spawn(ex.vfx_parent, skill.vfx_sheet_id, center, Color(1.0, 0.85, 0.45), 0.55, 0.0, true, 1.6)
+		SkillVfxPlayer.spawn_timed(ex.vfx_parent, skill.vfx_sheet_id, center, Color(1.0, 0.86, 0.48), 0.56, 0.42, 0.0, false, 12)
+		SkillVfxPlayer.spawn_timed(ex.vfx_parent, skill.vfx_sheet_id, center, Color(1.0, 0.92, 0.65), 0.54, 0.42, 0.0, true, 13)
 		var shatter_mult: float = float(GameState.perk_mods.get("shatter_mult", 1.0))
 		var hits: int = 0
 		for e in SkillExecutorHelpers.alive_enemies(ex.get_tree()):
@@ -79,7 +80,7 @@ static func _consecrated_slam(ex: SkillExecutor, skill: SkillData, mult: float, 
 		if not ex.can_apply_impact(): return
 		var pos: Vector2 = ex.player.global_position
 		BoxVfx.spawn_ring(ex.vfx_parent, pos, skill.aoe_radius, Color(1.0, 0.84, 0.28), 0.34)
-		SkillVfxPlayer.spawn(ex.vfx_parent, skill.vfx_sheet_id, pos, Color(1.0, 0.9, 0.42), 0.56, 0.0, true, 1.9)
+		SkillVfxPlayer.spawn_timed(ex.vfx_parent, skill.vfx_sheet_id, pos, Color(1.0, 0.9, 0.45), 0.58, 0.48, 0.0, true, 12)
 		var hits: int = 0
 		for e in SkillExecutorHelpers.alive_enemies(ex.get_tree()):
 			var dist: float = e.global_position.distance_to(pos)
@@ -111,7 +112,8 @@ static func _divine_judgment(ex: SkillExecutor, skill: SkillData, mult: float, i
 	ex.schedule_impact(delay, func():
 		if not ex.can_apply_impact(): return
 		BoxVfx.spawn_ring(ex.vfx_parent, target_pos, skill.aoe_radius, skill.accent_color, 0.34)
-		SkillVfxPlayer.spawn(ex.vfx_parent, skill.vfx_sheet_id, target_pos, Color(1.0, 0.92, 0.42), 0.72, 0.0, true, 1.6)
+		SkillVfxPlayer.spawn_timed(ex.vfx_parent, skill.vfx_sheet_id, target_pos, Color(1.0, 0.92, 0.42), 0.72, 0.56, 0.0, true, 12)
+		SkillVfxPlayer.spawn_timed(ex.vfx_parent, "impacts__crit-hit", target_pos, Color(1.0, 0.96, 0.7), 0.56, 0.42, 0.0, true, 13)
 		ex.player.heal(ex.player.max_hp * 0.1)
 		var hits: int = 0
 		for e in SkillExecutorHelpers.alive_enemies(ex.get_tree()):

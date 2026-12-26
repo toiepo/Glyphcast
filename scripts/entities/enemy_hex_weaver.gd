@@ -16,6 +16,10 @@ func interrupt_action() -> void:
 	_buff_timer = 0.0
 
 
+func is_windup_charging() -> bool:
+	return _buffing or super.is_windup_charging()
+
+
 func _tick_ai(delta: float, player: PlayerEntity, speed_mult: float) -> void:
 	if _buffing:
 		_buff_timer += delta
@@ -43,6 +47,7 @@ func _tick_ai(delta: float, player: PlayerEntity, speed_mult: float) -> void:
 
 
 func _cast_ally_buff() -> void:
+	trigger_attack_anim(0.38)
 	if vfx_parent != null:
 		BoxVfx.spawn_ring(vfx_parent, global_position, 82.0, Color(0.82, 0.36, 1.0), 0.28)
 		BoxVfx.spawn_text(vfx_parent, global_position + Vector2(0, -18), "BUFF!", Color(0.88, 0.45, 1.0))

@@ -28,7 +28,9 @@ static func style_top_buttons(preset_btn: Button, reset_btn: Button) -> void:
 		btn.add_theme_stylebox_override("hover", pressed)
 		btn.add_theme_stylebox_override("pressed", pressed)
 		btn.add_theme_stylebox_override("focus", pressed)
-		btn.add_theme_color_override("font_color", Color(1.0, 0.92, 0.65))
+		btn.add_theme_color_override("font_color", Color(1.0, 0.95, 0.78))
+		btn.add_theme_color_override("font_outline_color", Color(0.04, 0.03, 0.07, 1.0))
+		btn.add_theme_constant_override("outline_size", 2)
 		btn.add_theme_font_size_override("font_size", 8)
 
 
@@ -58,12 +60,14 @@ static func draw_hud(canvas: CanvasItem, data: Dictionary) -> void:
 	canvas.draw_rect(lv_rect, COL_GOLD_DIM, false, 1.0)
 	canvas.draw_string(font, lv_rect.position + Vector2(0, 8.5), "L%d" % hero_lv, HORIZONTAL_ALIGNMENT_CENTER, lv_rect.size.x, 7, Color(1.0, 0.92, 0.56))
 
-	# Hero name + level tag clear of torch (x~22) and BossBar (x>=130)
+	# Hero name + level compact dark pill strictly clear of BossBar (x>=127) and wall torches
 	if not hero_name.is_empty():
 		var tag: String = "%s Lv.%d" % [hero_name, hero_lv]
-		var tag_pos := Vector2(34, 40)
-		canvas.draw_string_outline(font, tag_pos, tag, HORIZONTAL_ALIGNMENT_LEFT, 96, 7, 2, Color(0.03, 0.02, 0.06, 0.95))
-		canvas.draw_string(font, tag_pos, tag, HORIZONTAL_ALIGNMENT_LEFT, 96, 7, Color(0.96, 0.92, 0.74))
+		var tag_rect := Rect2(Vector2(4, 33), Vector2(118, 14))
+		PixelUiTheme.draw_pixel_box(canvas, tag_rect, COL_METAL_BG, COL_GOLD_DIM, COL_GOLD)
+		var tag_pos := tag_rect.position + Vector2(4, 10)
+		canvas.draw_string_outline(font, tag_pos, tag, HORIZONTAL_ALIGNMENT_LEFT, 110, 7, 2, Color(0.03, 0.02, 0.06, 1.0))
+		canvas.draw_string(font, tag_pos, tag, HORIZONTAL_ALIGNMENT_LEFT, 110, 7, Color(1.0, 0.95, 0.78))
 
 	# 2. Center Wave & Glyph Pixel Crest Box
 	PixelUiTheme.draw_pixel_box(canvas, Rect2(Vector2(174, 3), Vector2(112, 27)), COL_METAL_BG, COL_GOLD_DIM, COL_TEAL)
@@ -75,9 +79,9 @@ static func draw_hud(canvas: CanvasItem, data: Dictionary) -> void:
 	if boss_box != null and boss_box.visible:
 		PixelUiTheme.draw_pixel_box(canvas, Rect2(boss_box.position - Vector2(3, 2), boss_box.size + Vector2(6, 4)), COL_METAL_BG, COL_CRIMSON, COL_GOLD)
 
-	# 5. Live Kill Combo pixel badge
+	# 5. Live Kill Combo pixel badge (clear of hero pill y=33..47)
 	if kill_combo >= 3:
-		var cb_rect := Rect2(Vector2(10, 44), Vector2(78, 16))
+		var cb_rect := Rect2(Vector2(4, 50), Vector2(78, 16))
 		var pulse_c: float = 0.78 + 0.22 * sin(danger_pulse)
 		PixelUiTheme.draw_pixel_box(canvas, cb_rect, Color(0.16, 0.08, 0.04, 0.94), Color(1.0, 0.72, 0.22, pulse_c), Color(1.0, 0.94, 0.56))
 		var txt: String = "COMBO x%d" % kill_combo

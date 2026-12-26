@@ -22,6 +22,10 @@ func interrupt_action() -> void:
 	_slam_timer = 0.0
 
 
+func is_windup_charging() -> bool:
+	return _slam_active or super.is_windup_charging()
+
+
 func _get_slam_windup() -> float:
 	return 1.3 if _enraged else 1.8
 
@@ -47,6 +51,7 @@ func _tick_ai(delta: float, player: PlayerEntity, speed_mult: float) -> void:
 		if _melee_windup_timer <= 0.0:
 			_melee_windup_timer = -1.0
 			if not is_dead and not status.is_stunned() and is_instance_valid(player):
+				trigger_attack_anim(0.34)
 				if global_position.distance_to(player.global_position) <= get_hit_radius() + player.hit_radius + 10.0:
 					player.take_damage(data.contact_damage * 0.7, self)
 					_attack_cd = 1.0 if _enraged else 1.2
@@ -73,6 +78,7 @@ func _tick_ai(delta: float, player: PlayerEntity, speed_mult: float) -> void:
 func _execute_slam(player: PlayerEntity) -> void:
 	_slam_active = false
 	_slam_timer = 0.0
+	trigger_attack_anim(0.42)
 	if vfx_parent != null:
 		BoxVfx.spawn_ring(vfx_parent, _slam_pos, SLAM_RADIUS, Color(1.0, 0.2, 0.35), 0.28)
 	if player != null and is_instance_valid(player):

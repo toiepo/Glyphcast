@@ -23,6 +23,9 @@ var _tiles: Array[Texture2D] = []
 var _hall_bg_tex: Texture2D = null
 var _torch_tex: Texture2D = null
 var _merchant_tex: Texture2D = null
+var _portal_vortex_tex: Texture2D = null
+var _pedestal_rune_tex: Texture2D = null
+var _plaque_frame_tex: Texture2D = null
 var _embers: Array[Dictionary] = []
 var _anim_t: float = 0.0
 var _player_pos: Vector2 = Vector2(240, 166)
@@ -44,6 +47,12 @@ func _ready() -> void:
 		_hall_bg_tex = load("res://assets/maps/hall_sanctuary.png") as Texture2D
 	if ResourceLoader.exists("res://assets/sprites/chibi/merchant_npc.png"):
 		_merchant_tex = load("res://assets/sprites/chibi/merchant_npc.png") as Texture2D
+	if ResourceLoader.exists("res://assets/ui/portal_vortex.png"):
+		_portal_vortex_tex = load("res://assets/ui/portal_vortex.png") as Texture2D
+	if ResourceLoader.exists("res://assets/ui/pedestal_rune.png"):
+		_pedestal_rune_tex = load("res://assets/ui/pedestal_rune.png") as Texture2D
+	if ResourceLoader.exists("res://assets/ui/plaque_frame.png"):
+		_plaque_frame_tex = load("res://assets/ui/plaque_frame.png") as Texture2D
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	for _i in range(18):
 		_embers.append({
@@ -69,11 +78,13 @@ func _setup_pedestal_heroes() -> void:
 		if sf != null: spr.play(&"idle")
 		add_child(spr); _pedestal_sprites[hid] = spr
 
+
 func _setup_player_sprite() -> void:
 	_player_sprite = AnimatedSprite2D.new()
 	_player_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_player_sprite.scale = Vector2(0.28, 0.28); _player_sprite.z_index = 5
 	add_child(_player_sprite)
+
 
 func sync_active_hero() -> void:
 	var hid: StringName = GameState.get_selected_hero().id
@@ -104,7 +115,7 @@ func get_current_zone() -> StringName:
 
 
 func get_hero_plaque_rect() -> Rect2:
-	return Rect2(HERO_PLAQUE_POS - Vector2(48.0, 8.0), Vector2(96.0, 15.0))
+	return Rect2(HERO_PLAQUE_POS - Vector2(49.0, 9.0), Vector2(98.0, 18.0))
 
 
 func _process(delta: float) -> void:
@@ -184,5 +195,8 @@ func _draw() -> void:
 		"tiles": _tiles,
 		"torch_tex": _torch_tex,
 		"merchant_tex": _merchant_tex,
+		"portal_vortex_tex": _portal_vortex_tex,
+		"pedestal_rune_tex": _pedestal_rune_tex,
+		"plaque_frame_tex": _plaque_frame_tex,
 		"embers": _embers,
 	})

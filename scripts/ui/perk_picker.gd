@@ -54,8 +54,9 @@ func _build_ui() -> void:
 	var title := Label.new()
 	title.text = "LỜI THỀ BIA ĐÁ — CHỌN 1"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 12)
-	title.add_theme_color_override("font_color", Color(1.0, 0.88, 0.3))
+	title.add_theme_font_size_override("font_size", 11)
+	title.add_theme_color_override("font_color", Color(1.0, 0.88, 0.34))
+	title.add_theme_constant_override("outline_size", 2)
 	vbox.add_child(title)
 
 	var row := HBoxContainer.new()
@@ -65,7 +66,7 @@ func _build_ui() -> void:
 
 	for i in range(3):
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(126, 98)
+		btn.custom_minimum_size = Vector2(128, 104)
 		btn.add_theme_font_size_override("font_size", 8)
 		btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		btn.pressed.connect(_on_choice_pressed.bind(i))
@@ -80,11 +81,14 @@ func open_random_choices() -> void:
 	for i in range(3):
 		var p: PerkData = shuffled[i]
 		_current_choices.append(p)
-		_buttons[i].text = "[%s]\n%s" % [p.title, p.effect_text]
+		_buttons[i].text = "[%s]\n\n%s" % [p.title, p.effect_text]
 		match p.rarity:
-			PerkData.Rarity.EPIC: _buttons[i].modulate = Color(1.0, 0.72, 0.32)
-			PerkData.Rarity.RARE: _buttons[i].modulate = Color(0.55, 0.88, 1.0)
-			_: _buttons[i].modulate = Color(0.92, 0.94, 0.98)
+			PerkData.Rarity.EPIC:
+				PixelUiTheme.style_framed_button(_buttons[i], Color(1.0, 0.78, 0.28), Color(0.16, 0.11, 0.08, 0.96), 2)
+			PerkData.Rarity.RARE:
+				PixelUiTheme.style_framed_button(_buttons[i], Color(0.45, 0.88, 1.0), Color(0.08, 0.13, 0.20, 0.96), 2)
+			_:
+				PixelUiTheme.style_framed_button(_buttons[i], Color(0.68, 0.72, 0.86), Color(0.09, 0.09, 0.15, 0.96), 1)
 	visible = true
 
 

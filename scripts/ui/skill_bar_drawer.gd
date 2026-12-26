@@ -30,13 +30,15 @@ static func draw_skill_slot(
 		var inset: float = r - 3.0
 		canvas.draw_texture_rect(icon_tex, Rect2((c - Vector2(inset, inset)).round(), Vector2(inset * 2.0, inset * 2.0).round()), false, t_col)
 	else:
-		canvas.draw_string(font, Vector2(c.x - 16, c.y + 1), s.short_label, HORIZONTAL_ALIGNMENT_CENTER, 32, 6, Color(1, 1, 1, 0.95 if ready else 0.4))
+		canvas.draw_string_outline(font, Vector2(c.x - 16, c.y + 2), s.short_label, HORIZONTAL_ALIGNMENT_CENTER, 32, 7, 2, Color(0.03, 0.02, 0.06, 1.0))
+		canvas.draw_string(font, Vector2(c.x - 16, c.y + 2), s.short_label, HORIZONTAL_ALIGNMENT_CENTER, 32, 7, Color(1, 1, 1, 0.95 if ready else 0.4))
 
 	if is_hidden:
-		var tag_rect := Rect2((c + Vector2(-9, -r - 5.0)).round(), Vector2(18, 9))
-		canvas.draw_rect(tag_rect, Color(0.14, 0.06, 0.22, 0.95))
+		var tag_rect := Rect2((c + Vector2(-9, -r - 6.0)).round(), Vector2(18, 10))
+		canvas.draw_rect(tag_rect, Color(0.14, 0.06, 0.22, 0.96))
 		canvas.draw_rect(tag_rect, gold_rim, false, 1.0)
-		canvas.draw_string(font, tag_rect.position + Vector2(0, 7.5), "ẨN", HORIZONTAL_ALIGNMENT_CENTER, 18, 6, gold_rim)
+		canvas.draw_string_outline(font, tag_rect.position + Vector2(0, 8), "ẨN", HORIZONTAL_ALIGNMENT_CENTER, 18, 7, 2, Color(0.03, 0.02, 0.06, 1.0))
+		canvas.draw_string(font, tag_rect.position + Vector2(0, 8), "ẨN", HORIZONTAL_ALIGNMENT_CENTER, 18, 7, gold_rim)
 
 	if cd_rem <= 0.0:
 		var mp_str: String = "%d" % int(round(s.mana_cost))

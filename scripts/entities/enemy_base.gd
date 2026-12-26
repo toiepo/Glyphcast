@@ -25,7 +25,8 @@ var arena_bounds: Rect2 = Rect2(10, 32, 460, 228)
 var max_hp: float = 28.0; var hp: float = 28.0; var is_dead: bool = false; var vulnerable_2x_timer: float = 0.0
 var _flash_timer: float = 0.0; var _attack_cd: float = 0.0; var _melee_windup_timer: float = -1.0
 var _sniper_charge: float = 0.0; var _sniper_aiming: bool = false; var _bomber_fuse: float = -1.0
-var _knockback_vel: Vector2 = Vector2.ZERO; var _sprite: AnimatedSprite2D = null; var _flash_mat: ShaderMaterial = null; var _bob_time: float = 0.0; var _base_scale: float = 0.23
+var _knockback_vel: Vector2 = Vector2.ZERO; var _sprite: AnimatedSprite2D = null; var _flash_mat: ShaderMaterial = null
+var _bob_time: float = 0.0; var _base_scale: float = 0.23; var _attack_anim_timer: float = 0.0; var _using_chibi_sheet: bool = false
 
 func setup(p_data: EnemyData, hp_mult: float, pos: Vector2, p_proj: Node2D, p_vfx: Node2D) -> void:
 	data = p_data; max_hp = p_data.max_hp * hp_mult; hp = max_hp
@@ -51,10 +52,15 @@ func _ensure_sprite() -> void:
 	var arch_key: int = int(EnemyData.Archetype.BOSS_ARCHLICH) if (self is BossArchlich or data.id == &"archlich_malakor") else (int(EnemyData.Archetype.BOSS_WARDEN) if (self is BossWarden or data.is_boss or data.id == &"iron_warden") else int(data.archetype))
 	var cspec: Array = _CHIBI_SPECS.get(arch_key, [])
 	if cspec.size() == 4 and ResourceLoader.exists(String(cspec[0])):
-		var csf := SpriteSheetBuilder.build_frames(String(cspec[0]), int(cspec[1]), int(cspec[2]), {"walk": [0, 1, 6.0, true], "attack": [1, 1, 8.0, false]})
-		_sprite.sprite_frames = csf; _base_scale = float(cspec[3]); _sprite.scale = Vector2(_base_scale, _base_scale)
+		var is_boss_arch: bool = (arch_key == int(EnemyData.Archetype.BOSS_WARDEN) or arch_key == int(EnemyData.Archetype.BOSS_ARCHLICH))
+		var walk_fps: float = 7.0 if is_boss_arch else 8.0
+		var atk_fps: float = 10.0 if is_boss_arch else 11.0
+		var csf := SpriteSheetBuilder.build_grid_frames(String(cspec[0]), int(cspec[1]), int(cspec[2]), {"walk": [0, 0, 4, walk_fps, true], "attack": [1, 0, 4, atk_fps, false]})
+		_sprite.sprite_frames = csf; _base_scale = float(cspec[3]); _sprite.scale = Vector2(_base_scale, _base_scale); _sprite.position.y = -4.0
+		_using_chibi_sheet = (csf != null)
 		if csf != null: _sprite.play(&"walk")
 		return
+	_using_chibi_sheet = false
 	var spec: Array = _SHEET_SPECS.get(arch_key, [])
 	if spec.size() == 4:
 		var sf := SpriteSheetBuilder.build_frames(String(spec[0]), int(spec[1]), int(spec[2]), {"walk": [0, 4, 7.0, true]})
@@ -63,7 +69,14 @@ func _ensure_sprite() -> void:
 
 func get_hit_radius() -> float: return maxf(data.box_size.x, data.box_size.y) * 0.5 if data != null else 8.0
 func has_active_shield() -> bool: return data != null and data.has_front_shield and not status.shield_broken
-func interrupt_action() -> void: _sniper_aiming = false; _sniper_charge = 0.0; _melee_windup_timer = -1.0
+func is_windup_charging() -> bool: return _melee_windup_timer >= 0.0 or _sniper_aiming or _bomber_fuse >= 0.0
+func is_attack_animating() -> bool: return _attack_anim_timer > 0.0
+func trigger_attack_anim(duration: float = 0.36) -> void:
+	_attack_anim_timer = maxf(0.18, duration)
+	if _sprite != null and _sprite.sprite_frames != null and _sprite.sprite_frames.has_animation(&"attack"):
+		_sprite.play(&"attack")
+		_sprite.frame = 1 if _sprite.sprite_frames.get_frame_count(&"attack") > 1 else 0
+func interrupt_action() -> void: _sniper_aiming = false; _sniper_charge = 0.0; _melee_windup_timer = -1.0; _attack_anim_timer = 0.0
 func _on_dot_tick(dmg: float) -> void: take_damage(dmg, true, false)
 func apply_knockback(impulse: Vector2) -> void:
 	if data != null and not data.is_boss: _knockback_vel = impulse
@@ -75,7 +88,7 @@ func break_shield() -> void:
 
 func _physics_process(delta: float) -> void:
 	if is_dead or data == null: return
-	_flash_timer = maxf(0.0, _flash_timer - delta); _attack_cd = maxf(0.0, _attack_cd - delta); vulnerable_2x_timer = maxf(0.0, vulnerable_2x_timer - delta)
+	_flash_timer = maxf(0.0, _flash_timer - delta); _attack_cd = maxf(0.0, _attack_cd - delta); vulnerable_2x_timer = maxf(0.0, vulnerable_2x_timer - delta); _attack_anim_timer = maxf(0.0, _attack_anim_timer - delta)
 	if _knockback_vel.length() > 4.0:
 		global_position += _knockback_vel * delta
 		_knockback_vel = _knockback_vel.move_toward(Vector2.ZERO, 220.0 * delta)
@@ -89,22 +102,29 @@ func _physics_process(delta: float) -> void:
 		if not status.is_rooted(): _bob_time += delta * 9.0
 		if _sprite != null:
 			_sprite.flip_h = (player.global_position.x < global_position.x)
-			var hop: float = absf(sin(_bob_time)) if not status.is_rooted() else 0.0
-			var attacking: bool = (_melee_windup_timer >= 0.0 or _sniper_aiming or _bomber_fuse >= 0.0)
-			_sprite.position.y = -3.0 - hop * 2.2
-			if attacking:
-				_sprite.scale = Vector2(_base_scale * 1.1, _base_scale * 0.94)
+			var windup: bool = is_windup_charging()
+			var attacking_anim: bool = is_attack_animating()
+			if _using_chibi_sheet:
+				_sprite.scale = Vector2(_base_scale, _base_scale); _sprite.position.y = -4.0
 			else:
-				_sprite.scale = Vector2(_base_scale * (0.97 + hop * 0.06), _base_scale * (1.03 - hop * 0.06))
+				var hop: float = absf(sin(_bob_time)) if not status.is_rooted() else 0.0
+				_sprite.position.y = -3.0 - hop * 2.2
+				_sprite.scale = Vector2(_base_scale * 1.1, _base_scale * 0.94) if (windup or attacking_anim) else Vector2(_base_scale * (0.97 + hop * 0.06), _base_scale * (1.03 - hop * 0.06))
 			if _sprite.sprite_frames != null:
-				var want: StringName = &"attack" if (attacking and _sprite.sprite_frames.has_animation(&"attack")) else &"walk"
-				if _sprite.animation != want: _sprite.play(want)
+				if attacking_anim and _sprite.sprite_frames.has_animation(&"attack"):
+					if _sprite.animation != &"attack":
+						_sprite.play(&"attack")
+						_sprite.frame = 1 if _sprite.sprite_frames.get_frame_count(&"attack") > 1 else 0
+				elif windup and _sprite.sprite_frames.has_animation(&"attack"):
+					if _sprite.animation != &"attack": _sprite.animation = &"attack"
+					_sprite.pause(); _sprite.frame = 0
+				elif _sprite.sprite_frames.has_animation(&"walk") and (_sprite.animation != &"walk" or not _sprite.is_playing()):
+					_sprite.play(&"walk")
 
 	if _sprite != null:
 		if status.is_frozen(): _sprite.modulate = Color(0.55, 0.92, 1.0)
 		elif status.is_burning(): _sprite.modulate = Color(1.0, 0.62, 0.35)
-		elif _melee_windup_timer >= 0.0: _sprite.modulate = Color(1.0, 0.72, 0.45)
-		elif _bomber_fuse >= 0.0 and int(_bomber_fuse * 14.0) % 2 == 0: _sprite.modulate = Color(1.0, 0.65, 0.25)
+		elif is_windup_charging() and not is_attack_animating(): _sprite.modulate = Color(1.0, 0.78, 0.52) if (int(Time.get_ticks_msec() / 90) % 2 == 0) else Color(1.0, 0.95, 0.82)
 		else: _sprite.modulate = Color.WHITE
 	if _flash_mat != null: _flash_mat.set_shader_parameter("flash_amount", 1.0 if _flash_timer > 0.0 else 0.0)
 	global_position = Vector2(clampf(global_position.x, arena_bounds.position.x + 8.0, arena_bounds.end.x - 8.0), clampf(global_position.y, arena_bounds.position.y + 8.0, arena_bounds.end.y - 8.0))
@@ -122,6 +142,7 @@ func _tick_ai(delta: float, player: PlayerEntity, speed_mult: float) -> void:
 		if _melee_windup_timer <= 0.0:
 			_melee_windup_timer = -1.0
 			if not is_dead and not status.is_stunned() and not status.is_frozen() and is_instance_valid(player):
+				trigger_attack_anim(0.32)
 				if global_position.distance_to(player.global_position) <= get_hit_radius() + player.hit_radius + 10.0:
 					player.take_damage(data.contact_damage, self); _attack_cd = 1.0
 		return
@@ -135,6 +156,7 @@ func _tick_sniper(delta: float, dir: Vector2, dist: float, speed_mult: float, ca
 		_sniper_charge += delta
 		if _sniper_charge >= 2.0:
 			_sniper_aiming = false; _sniper_charge = 0.0; _attack_cd = 2.2
+			trigger_attack_anim(0.36)
 			if projectiles_parent != null:
 				var p := Projectile.new(); p.setup(global_position, dir, 175.0, data.contact_damage, true, Color(1.0, 0.23, 0.36), self); projectiles_parent.add_child(p)
 		return
@@ -146,6 +168,7 @@ func _tick_sniper(delta: float, dir: Vector2, dist: float, speed_mult: float, ca
 func _tick_bomber(delta: float, player: PlayerEntity, dir: Vector2, dist: float, speed_mult: float, can_move: bool) -> void:
 	if _bomber_fuse >= 0.0:
 		_bomber_fuse -= delta
+		if _bomber_fuse <= 0.30 and not is_attack_animating(): trigger_attack_anim(0.32)
 		if _bomber_fuse <= 0.0: _explode_bomber(player)
 		return
 	if can_move: _Helper.move_steered(self, dir, data.move_speed * speed_mult * delta)

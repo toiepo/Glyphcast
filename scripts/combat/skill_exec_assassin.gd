@@ -27,7 +27,7 @@ static func _frost_nova(ex: SkillExecutor, skill: SkillData, mult: float, is_awk
 		if not ex.can_apply_impact(): return
 		var pos: Vector2 = ex.player.global_position
 		BoxVfx.spawn_ring(ex.vfx_parent, pos, radius, skill.accent_color, 0.32)
-		SkillVfxPlayer.spawn(ex.vfx_parent, skill.vfx_sheet_id, pos, Color(0.68, 0.92, 1.0), 0.54, 0.0, true, 1.9)
+		SkillVfxPlayer.spawn_timed(ex.vfx_parent, skill.vfx_sheet_id, pos, Color(0.68, 0.92, 1.0), 0.54, 0.45, 0.0, true, 12)
 		var hits: int = 0
 		for e in SkillExecutorHelpers.alive_enemies(ex.get_tree()):
 			var dist: float = e.global_position.distance_to(pos)
@@ -75,8 +75,8 @@ static func _blizzard_flurry(ex: SkillExecutor, skill: SkillData, mult: float, i
 		if not ex.can_apply_impact(): return
 		var pos: Vector2 = ex.player.global_position
 		BoxVfx.spawn_ring(ex.vfx_parent, pos, skill.aoe_radius, Color(0.62, 0.94, 1.0), 0.36)
-		SkillVfxPlayer.spawn(ex.vfx_parent, skill.vfx_sheet_id, pos, Color(0.72, 0.96, 1.0), 0.85, 0.0, true, 1.6)
-		SkillVfxPlayer.spawn(ex.vfx_parent, "melee__dagger-flurry", pos, Color(0.85, 0.98, 1.0), 0.65, 0.0, true, 1.6)
+		SkillVfxPlayer.spawn_timed(ex.vfx_parent, skill.vfx_sheet_id, pos, Color(0.72, 0.96, 1.0), 0.85, 0.52, 0.0, true, 12)
+		SkillVfxPlayer.spawn_timed(ex.vfx_parent, "melee__dagger-flurry", pos, Color(0.85, 0.98, 1.0), 0.65, 0.45, 0.0, true, 13)
 		var frozen_hits: int = 0; var hits: int = 0
 		for e in SkillExecutorHelpers.alive_enemies(ex.get_tree()):
 			if e.global_position.distance_to(pos) <= skill.aoe_radius:
@@ -96,7 +96,8 @@ static func _absolute_zero(ex: SkillExecutor, skill: SkillData, mult: float, is_
 		if not ex.can_apply_impact(): return
 		var pos: Vector2 = ex.player.global_position; var sm: float = _shatter_mult()
 		BoxVfx.spawn_ring(ex.vfx_parent, pos, skill.aoe_radius, skill.accent_color, 0.36)
-		SkillVfxPlayer.spawn(ex.vfx_parent, skill.vfx_sheet_id, pos, Color(0.45, 0.94, 1.0), 0.75, 0.0, true, 1.5)
+		SkillVfxPlayer.spawn_timed(ex.vfx_parent, skill.vfx_sheet_id, pos, Color(0.35, 0.82, 1.0), 0.78, 0.55, 0.0, false, 12)
+		SkillVfxPlayer.spawn_timed(ex.vfx_parent, skill.vfx_sheet_id, pos, Color(0.65, 0.96, 1.0), 0.74, 0.55, 0.0, true, 13)
 		var hits: int = 0
 		for e in SkillExecutorHelpers.alive_enemies(ex.get_tree()):
 			if e.global_position.distance_to(pos) <= skill.aoe_radius:

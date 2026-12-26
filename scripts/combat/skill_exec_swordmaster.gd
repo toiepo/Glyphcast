@@ -56,7 +56,7 @@ static func _tempest_iaido(ex: SkillExecutor, skill: SkillData, mult: float, is_
 		p.global_position = SkillExecutorHelpers.resolve_dash_dest(ex.controller, origin + dir * dash_dist, p)
 		p.grant_dash_invuln(0.25)
 		BoxVfx.spawn_bolt(ex.vfx_parent, origin, end_pos, skill.accent_color, 0.24)
-		SkillVfxPlayer.spawn(ex.vfx_parent, skill.vfx_sheet_id, origin.lerp(end_pos, 0.5), skill.accent_color, 0.65, dir.angle(), true, 1.8)
+		SkillVfxPlayer.spawn_timed(ex.vfx_parent, skill.vfx_sheet_id, origin.lerp(end_pos, 0.5), skill.accent_color, 0.65, 0.38, dir.angle(), true, 12)
 		var bd: float = _bleed_dps()
 		var hits: int = 0
 		for e in SkillExecutorHelpers.alive_enemies(ex.get_tree()):
@@ -75,7 +75,7 @@ static func _whirlwind_blade(ex: SkillExecutor, skill: SkillData, mult: float, i
 		if not ex.can_apply_impact(): return
 		var pos: Vector2 = ex.player.global_position
 		BoxVfx.spawn_ring(ex.vfx_parent, pos, skill.aoe_radius, skill.accent_color, 0.3)
-		SkillVfxPlayer.spawn(ex.vfx_parent, skill.vfx_sheet_id, pos, skill.accent_color, 0.72, 0.0, true, 1.7)
+		SkillVfxPlayer.spawn_timed(ex.vfx_parent, skill.vfx_sheet_id, pos, skill.accent_color, 0.72, 0.44, 0.0, true, 12)
 		var bd: float = _bleed_dps()
 		var hits: int = 0
 		for e in SkillExecutorHelpers.alive_enemies(ex.get_tree()):
@@ -101,7 +101,7 @@ static func _heaven_cleave(ex: SkillExecutor, skill: SkillData, mult: float, is_
 		var origin: Vector2 = ex.player.global_position
 		var end_pos: Vector2 = SkillExecutorHelpers.raycast_beam_end(ex.controller, origin, origin + dir * skill.aoe_radius, ex.vfx_parent, skill.accent_color)
 		BoxVfx.spawn_bolt(ex.vfx_parent, origin, end_pos, Color(1.0, 0.85, 0.36), 0.28)
-		SkillVfxPlayer.spawn(ex.vfx_parent, skill.vfx_sheet_id, origin.lerp(end_pos, 0.4), Color(1.0, 0.85, 0.36), 0.72, dir.angle(), true, 1.6)
+		SkillVfxPlayer.spawn_timed(ex.vfx_parent, skill.vfx_sheet_id, origin.lerp(end_pos, 0.4), Color(1.0, 0.85, 0.36), 0.72, 0.46, dir.angle(), true, 12)
 		var bd: float = _bleed_dps()
 		var hits: int = 0
 		for e in SkillExecutorHelpers.alive_enemies(ex.get_tree()):
@@ -125,7 +125,7 @@ static func _phantom_nine(ex: SkillExecutor, skill: SkillData, mult: float, is_a
 			if not ex.can_apply_impact(): return
 			var pos: Vector2 = ex.player.global_position
 			BoxVfx.spawn_ring(ex.vfx_parent, pos, skill.aoe_radius * (0.85 + float(wave) * 0.08), skill.accent_color, 0.2)
-			SkillVfxPlayer.spawn(ex.vfx_parent, skill.vfx_sheet_id, pos, skill.accent_color, 0.68, float(wave) * 0.7, true, 1.9)
+			SkillVfxPlayer.spawn_timed(ex.vfx_parent, skill.vfx_sheet_id, pos, skill.accent_color, 0.68, 0.32, float(wave) * 0.7, true, 12)
 			for e in SkillExecutorHelpers.alive_enemies(ex.get_tree()):
 				if e.global_position.distance_to(pos) <= skill.aoe_radius:
 					e.take_damage(skill.base_power * mult, true, false)

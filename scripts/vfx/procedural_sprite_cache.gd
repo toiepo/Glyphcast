@@ -26,7 +26,15 @@ static func get_hero_frames(hero_id: String) -> SpriteFrames:
 	var legacy_path: String = "res://assets/sprites/sheets/hero_%s_sheet.png" % hero_id
 	var sf: SpriteFrames = null
 	if ResourceLoader.exists(chibi_path):
-		sf = SpriteSheetBuilder.build_frames(chibi_path, 128, 128, {"idle": [0, 1, 4.0, true], "walk": [1, 1, 8.0, true], "attack": [2, 1, 10.0, false]})
+		sf = SpriteSheetBuilder.build_grid_frames(
+			chibi_path, 128, 128,
+			{
+				"idle": [0, 0, 4, 6.0, true],
+				"walk": [1, 0, 4, 10.0, true],
+				"attack": [2, 0, 4, 14.0, false],
+				"cast": [3, 0, 4, 12.0, false],
+			}
+		)
 	elif ResourceLoader.exists(legacy_path):
 		sf = SpriteSheetBuilder.build_frames(legacy_path, 32, 32, {"idle": [0, 4, 6.0, true], "walk": [4, 4, 10.0, true], "attack": [8, 3, 14.0, false]})
 	else:

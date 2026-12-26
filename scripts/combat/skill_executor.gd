@@ -43,7 +43,9 @@ func execute_skill(skill: SkillData, result: StringName) -> void:
 	if sync_scheduler == null:
 		sync_scheduler = _Scheduler.new()
 		add_child(sync_scheduler)
-	player.play_attack_anim()
+	player.play_cast_anim(maxf(0.28, skill.windup_sec + skill.active_sec))
+	if vfx_parent != null:
+		SkillVfxPlayer.spawn_cast_anticipation(vfx_parent, player.global_position, skill.accent_color, maxf(0.08, skill.windup_sec))
 	var crit: float = _Stats.compute_crit_roll()
 	var mult: float = (
 		GameState.get_skill_power_mult()

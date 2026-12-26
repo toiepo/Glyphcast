@@ -17,21 +17,36 @@ static func build_pause_panel(cc: CombatController) -> Dictionary:
 	PixelUiTheme.apply_to_tree(panel)
 	panel.add_theme_stylebox_override("panel", PixelUiTheme.make_panel_box("gold"))
 	panel.process_mode = Node.PROCESS_MODE_ALWAYS
-	panel.visible = false; panel.position = Vector2(158, 62); panel.size = Vector2(164, 146)
+	panel.visible = false; panel.position = Vector2(150, 56); panel.size = Vector2(180, 158)
 	if cc.result_panel != null:
 		PixelUiTheme.apply_to_tree(cc.result_panel)
 		cc.result_panel.add_theme_stylebox_override("panel", PixelUiTheme.make_panel_box("gold"))
+		if cc.result_label != null:
+			cc.result_label.add_theme_constant_override("outline_size", 2)
+			cc.result_label.add_theme_color_override("font_color", Color(1.0, 0.96, 0.88))
+		if cc.endless_btn != null:
+			cc.endless_btn.custom_minimum_size = Vector2(0, 24)
+			PixelUiTheme.style_button(cc.endless_btn, "gold")
+		var retry_btn := cc.result_panel.get_node_or_null("VBox/RetryBtn") as Button
+		if retry_btn != null:
+			retry_btn.custom_minimum_size = Vector2(0, 24)
+			PixelUiTheme.style_button(retry_btn, "teal")
 	var vbox := VBoxContainer.new(); vbox.add_theme_constant_override("separation", 5); panel.add_child(vbox)
 	var lbl := Label.new(); lbl.text = "TẠM DỪNG"; lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl.add_theme_font_size_override("font_size", 11); lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.34)); vbox.add_child(lbl)
-	for spec in [["TIẾP TỤC", cc.toggle_pause], ["CHƠI LẠI", func(): cc.start_fresh_run(GameState.start_in_endless)]]:
-		var b := Button.new(); b.text = spec[0]; b.add_theme_font_size_override("font_size", 8); b.pressed.connect(spec[1]); vbox.add_child(b)
-	var mute_btn := Button.new(); mute_btn.add_theme_font_size_override("font_size", 8)
+	lbl.add_theme_font_size_override("font_size", 11); lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.34))
+	lbl.add_theme_constant_override("outline_size", 2); vbox.add_child(lbl)
+	for spec in [["TIẾP TỤC", cc.toggle_pause, "green"], ["CHƠI LẠI", func(): cc.start_fresh_run(GameState.start_in_endless), "teal"]]:
+		var b := Button.new(); b.text = spec[0]; b.custom_minimum_size = Vector2(0, 23)
+		b.add_theme_font_size_override("font_size", 8); PixelUiTheme.style_button(b, String(spec[2]))
+		b.pressed.connect(spec[1]); vbox.add_child(b)
+	var mute_btn := Button.new(); mute_btn.custom_minimum_size = Vector2(0, 23)
+	mute_btn.add_theme_font_size_override("font_size", 8); PixelUiTheme.style_button(mute_btn, "normal")
 	mute_btn.pressed.connect(func():
 		GameState.toggle_sfx_muted(); if cc.bgm != null: cc.bgm.sync_mute(); refresh_pause_mute(mute_btn)
 	)
 	vbox.add_child(mute_btn)
-	var home_btn := Button.new(); home_btn.text = "VỀ SẢNH CHÍNH"; home_btn.add_theme_font_size_override("font_size", 8)
+	var home_btn := Button.new(); home_btn.text = "VỀ SẢNH CHÍNH"; home_btn.custom_minimum_size = Vector2(0, 23)
+	home_btn.add_theme_font_size_override("font_size", 8); PixelUiTheme.style_button(home_btn, "crimson")
 	home_btn.pressed.connect(cc.go_home); vbox.add_child(home_btn)
 	cc.modal_layer.add_child(panel); refresh_pause_mute(mute_btn)
 	return {"panel": panel, "mute_btn": mute_btn}

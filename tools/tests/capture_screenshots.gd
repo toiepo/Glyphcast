@@ -73,8 +73,20 @@ func _ready() -> void:
 	await _wait_frames(45)
 	await _save_shot(abs_dir.path_join("05_combat.png"))
 
+	if cc != null and cc.perk_picker != null:
+		cc.perk_picker.open_random_choices()
+		await _wait_frames(4)
+		await _save_shot(abs_dir.path_join("08_perk_picker.png"))
+		cc.perk_picker.visible = false
+
+	if cc != null and cc.boss_intro != null:
+		cc.boss_intro.show_boss("iron_warden", "IRON WARDEN", "Cai Ngục Sắt — Boss Tầng 5", "\"Ta khóa linh hồn nơi đây để không ai đánh thức tầng đáy!\"", Color(0.95, 0.34, 0.4))
+		await _wait_frames(15)
+		await _save_shot(abs_dir.path_join("09_boss_intro.png"))
+		cc.boss_intro.close_now()
+
 	_restore_save()
-	print("CAPTURE_DONE: 7 snapshots saved")
+	print("CAPTURE_DONE: 9 snapshots saved")
 	get_tree().quit(0)
 
 

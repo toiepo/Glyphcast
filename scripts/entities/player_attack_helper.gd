@@ -26,6 +26,8 @@ static func fire_auto_attack(player: PlayerEntity, target: EnemyBase, combo_idx:
 	var extra_shot: bool = (float(GameState.perk_mods.get("double_shot_chance", 0.0)) > 0.0 and randf() < float(GameState.perk_mods.get("double_shot_chance", 0.0)))
 	var obs: Node2D = SkillExecutorHelpers.get_obstacles(player.controller, player.get_tree())
 	var hit_cb := Callable(player, "_on_auto_hit")
+	if player.vfx_parent != null and player.vfx_parent.get_child_count() < 24:
+		BoxVfx.spawn_ring(player.vfx_parent, player.global_position + base_dir * 9.0, 9.0, hero.body_color, 0.14)
 
 	match hero.id:
 		&"frost_stalker":

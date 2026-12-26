@@ -87,6 +87,10 @@ func _layout_dark_fantasy_bars() -> void:
 		preset_btn.offset_left = 388.0; preset_btn.offset_top = 5.0; preset_btn.offset_right = 434.0; preset_btn.offset_bottom = 24.0
 	if reset_btn != null:
 		reset_btn.offset_left = 438.0; reset_btn.offset_top = 5.0; reset_btn.offset_right = 474.0; reset_btn.offset_bottom = 24.0
+	for lbl in [hp_label, mana_label, gold_label, wave_label, badge_label, boss_label]:
+		if lbl != null:
+			lbl.add_theme_constant_override("outline_size", 2)
+			lbl.add_theme_color_override("font_outline_color", Color(0.03, 0.02, 0.06, 1.0))
 
 func _apply_safe_area_top() -> void:
 	var safe: Rect2i = DisplayServer.get_display_safe_area()
@@ -129,13 +133,13 @@ func _on_glyphs(cur: int, _max_c: int) -> void: _glyphs = cur; _refresh_badges()
 func _refresh_badges() -> void:
 	if _glyphs >= GameState.MAX_GLYPH_CHARGES:
 		badge_label.text = "AWAKENED!"
-		badge_label.modulate = Color(1.0, 0.9, 0.28)
+		badge_label.add_theme_color_override("font_color", Color(1.0, 0.9, 0.28))
 	elif _overcharge_on:
 		badge_label.text = "OVERCHARGE!"
-		badge_label.modulate = Color(1.0, 0.55, 0.2)
+		badge_label.add_theme_color_override("font_color", Color(1.0, 0.58, 0.24))
 	else:
 		badge_label.text = "ẤN %d/3" % _glyphs
-		badge_label.modulate = Color(0.55, 0.92, 0.88)
+		badge_label.add_theme_color_override("font_color", Color(0.56, 0.94, 0.90))
 
 func _on_preset_changed(_preset_name: String) -> void:
 	preset_btn.text = "TƯỚNG"

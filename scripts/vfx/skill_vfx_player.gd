@@ -19,7 +19,8 @@ static func spawn(
 	scale_factor: float = 0.55,
 	rot_rad: float = 0.0,
 	additive: bool = true,
-	speed_scale: float = 1.35
+	speed_scale: float = 1.35,
+	z_layer: int = 12
 ) -> SkillVfxPlayer:
 	if parent == null or sheet_id.is_empty():
 		return null
@@ -31,7 +32,7 @@ static func spawn(
 	node.global_position = world_pos
 	node.rotation = rot_rad
 	node.scale = Vector2(scale_factor, scale_factor)
-	node.z_index = 12
+	node.z_index = z_layer
 
 	var spr := AnimatedSprite2D.new()
 	spr.sprite_frames = entry["frames"] as SpriteFrames
@@ -44,12 +45,47 @@ static func spawn(
 		mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 		spr.material = mat
 	node._sprite = spr
-	node._max_life = maxf(0.25, float(entry["duration"]) / maxf(0.2, speed_scale) + 0.08)
+	node._max_life = maxf(0.22, float(entry["duration"]) / maxf(0.2, speed_scale) + 0.06)
 	node.add_child(spr)
 	parent.add_child(node)
 	spr.play(&"fx")
 	spr.animation_finished.connect(node.queue_free)
 	return node
+
+
+static func spawn_timed(
+	parent: Node2D,
+	sheet_id: String,
+	world_pos: Vector2,
+	tint: Color,
+	scale_factor: float,
+	target_duration_sec: float,
+	rot_rad: float = 0.0,
+	additive: bool = true,
+	z_layer: int = 12
+) -> SkillVfxPlayer:
+	if parent == null or sheet_id.is_empty():
+		return null
+	var entry: Dictionary = _get_or_load_sheet(sheet_id)
+	if entry.is_empty():
+		return null
+	var raw_dur: float = maxf(0.15, float(entry.get("duration", 0.5)))
+	var spd: float = clampf(raw_dur / maxf(0.16, target_duration_sec), 0.75, 10.0)
+	return spawn(parent, sheet_id, world_pos, tint, scale_factor, rot_rad, additive, spd, z_layer)
+
+
+static func spawn_cast_anticipation(
+	parent: Node2D,
+	world_pos: Vector2,
+	accent_color: Color,
+	windup_sec: float,
+	scale_factor: float = 0.34
+) -> void:
+	if parent == null or parent.get_child_count() > 28:
+		return
+	var dur: float = clampf(windup_sec, 0.10, 0.35)
+	BoxVfx.spawn_ring(parent, world_pos, 16.0 * (scale_factor / 0.34), accent_color.lightened(0.2), dur)
+	spawn_timed(parent, "arcane__mana-burst", world_pos, accent_color.lightened(0.15), scale_factor, dur + 0.12, 0.0, true, 11)
 
 
 func _process(delta: float) -> void:

@@ -26,9 +26,15 @@ static func _cinder(ex: SkillExecutor, skill: SkillData, mult: float, is_awk: bo
 	var radius: float = skill.aoe_radius * float(GameState.perk_mods.get("cinder_radius_mult", 1.0)) * (1.3 if overcharged else 1.0)
 	var dmg: float = skill.base_power * mult * (1.2 if overcharged else 1.0)
 	var center: Vector2 = ex.find_target_pos(skill)
-	var delay: float = maxf(0.08, skill.windup_sec + skill.impact_delay_sec)
+	var windup: float = maxf(0.06, skill.windup_sec)
+	var delay: float = maxf(0.08, windup + skill.impact_delay_sec)
 	ex.spawn_telegraph(center, radius, skill.accent_color, delay)
-	SkillVfxPlayer.spawn(ex.vfx_parent, skill.vfx_sheet_id, center, Color.WHITE, 0.55 if not overcharged else 0.72, 0.0, true, 1.7)
+	BoxVfx.spawn_bolt(ex.vfx_parent, center + Vector2(-18.0, -54.0), center, skill.accent_color.lightened(0.25), delay)
+	ex.schedule_impact(windup, func():
+		if not ex.can_apply_impact(): return
+		SkillVfxPlayer.spawn_timed(ex.vfx_parent, skill.vfx_sheet_id, center, Color(1.0, 0.85, 0.65), 0.58 if not overcharged else 0.74, maxf(0.45, skill.active_sec + 0.25), 0.0, false, 12)
+		SkillVfxPlayer.spawn_timed(ex.vfx_parent, skill.vfx_sheet_id, center, Color.WHITE, 0.56 if not overcharged else 0.72, maxf(0.45, skill.active_sec + 0.25), 0.0, true, 13)
+	)
 	ex.schedule_impact(delay, func():
 		if not ex.can_apply_impact(): return
 		BoxVfx.spawn_ring(ex.vfx_parent, center, radius, skill.accent_color, 0.28)
@@ -109,8 +115,8 @@ static func _cataclysm(ex: SkillExecutor, skill: SkillData, mult: float, is_awk:
 	ex.schedule_impact(delay, func():
 		if not ex.can_apply_impact(): return
 		BoxVfx.spawn_ring(ex.vfx_parent, center, skill.aoe_radius, skill.accent_color, 0.34)
-		SkillVfxPlayer.spawn(ex.vfx_parent, skill.vfx_sheet_id, center, Color(0.55, 0.96, 1.0), 0.72, 0.0, true, 1.6)
-		SkillVfxPlayer.spawn(ex.vfx_parent, "fire__meteor", center, Color(0.75, 0.9, 1.0), 0.65, 0.0, true, 1.8)
+		SkillVfxPlayer.spawn_timed(ex.vfx_parent, skill.vfx_sheet_id, center, Color(0.55, 0.96, 1.0), 0.72, 0.55, 0.0, true, 12)
+		SkillVfxPlayer.spawn_timed(ex.vfx_parent, "fire__meteor", center, Color(0.65, 0.92, 1.0), 0.64, 0.55, 0.0, true, 13)
 		var hits: int = 0
 		for e in SkillExecutorHelpers.alive_enemies(ex.get_tree()):
 			if e.global_position.distance_to(center) <= skill.aoe_radius:
