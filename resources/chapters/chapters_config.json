@@ -1,0 +1,90 @@
+[
+  {
+    "chapter_index": 1,
+    "stage_id": 1,
+    "chapter_name": "CHƯƠNG I • BỈ NGẠN LÂM",
+    "short_name": "CH.I • BỈ NGẠN LÂM",
+    "accent_color": "#8B5CF6",
+    "parallax_theme": "bamboo_mist",
+    "stage_rule_id": "poison_mist",
+    "stage_rule_name": "Sương Độc Dâng Trào",
+    "stage_rule_desc": "Sương độc dâng sát mặt đất theo chu kỳ, buộc nhảy lên bục cao né sát thương.",
+    "boss_id": "boss_bone_fox",
+    "boss_name": "Bạch Cốt Yêu Hồ",
+    "boss_story": "Linh thú thủ hộ bị Cổ Ngữ ăn mòn tâm trí, giữ xác chủ nhân suốt trăm năm.",
+    "boss_dialogues": {
+      "intro": "Mộ chủ nhân... kẻ lạ chớ bước tới!",
+      "phase2": "Đừng chạm vào mộ của người...",
+      "defeat": "Cuối cùng... ta cũng được ngủ yên..."
+    },
+    "reward_glyph_id": "glyph_phantom_step",
+    "reward_glyph_name": "Ấn Huyễn Bộ",
+    "reward_glyph_desc": "Lướt xuyên đạn và tăng 15% tốc chạy."
+  },
+  {
+    "chapter_index": 2,
+    "stage_id": 2,
+    "chapter_name": "CHƯƠNG II • TÀN KIẾM ĐÀI",
+    "short_name": "CH.II • TÀN KIẾM ĐÀI",
+    "accent_color": "#22D3EE",
+    "parallax_theme": "sword_ruins",
+    "stage_rule_id": "sword_rebound",
+    "stage_rule_name": "Kiếm Khí Phản Chấn",
+    "stage_rule_desc": "Kích hoạt kỹ năng triệu hồi cổ kiếm hỗ trợ, nhưng Boss có thể giật ngược kiếm phóng lại.",
+    "boss_id": "boss_sword_saint",
+    "boss_name": "Huyền Tịch — Phế Kiếm Tôn Giả",
+    "boss_story": "Đại đệ tử trấn đài bị đồng môn vu oan cấu kết Cổ Ngữ mà đọa thành kiếm ma.",
+    "boss_dialogues": {
+      "intro": "Vạn Kiếm Đài này, chẳng dung kẻ sống...",
+      "phase2": "Mười năm thủ kiếm, đổi lại một chữ phản đồ...",
+      "defeat": "Thanh kiếm này... rốt cuộc đã gãy..."
+    },
+    "reward_glyph_id": "glyph_sever_blade",
+    "reward_glyph_name": "Đoạn Kiếm Ấn",
+    "reward_glyph_desc": "Tăng mạnh chí mạng cho đòn kết liễu."
+  },
+  {
+    "chapter_index": 3,
+    "stage_id": 5,
+    "chapter_name": "CHƯƠNG III • CỔ ẤN MỘ",
+    "short_name": "CH.III • CỔ ẤN MỘ",
+    "accent_color": "#F59E0B",
+    "parallax_theme": "ancient_tomb",
+    "stage_rule_id": "glyph_platforms",
+    "stage_rule_name": "Trận Pháp Luân Chuyển",
+    "stage_rule_desc": "Các bục đá sáng tắt theo nhịp, đứng trên bục sáng hồi MP & điểm Ấn gấp đôi.",
+    "boss_id": "boss_tomb_priest",
+    "boss_name": "Thiên La Tế Tự",
+    "boss_story": "Kẻ khắc Cổ Ngữ đầu tiên tự phong ấn bản thân để ngăn vết nứt không gian lan rộng.",
+    "boss_dialogues": {
+      "intro": "Cấm địa phong ấn... quay đầu còn kịp!",
+      "phase2": "Ngươi mở phong ấn, tức là hủy cả cõi này!",
+      "defeat": "Vết nứt... đã không thể vá lại..."
+    },
+    "reward_glyph_id": "glyph_seal_suppress",
+    "reward_glyph_name": "Ấn Trấn Ma",
+    "reward_glyph_desc": "Đòn đánh kỹ năng có thể gây choáng diện rộng."
+  },
+  {
+    "chapter_index": 4,
+    "stage_id": 10,
+    "chapter_name": "CHƯƠNG IV • HUYẾT NGUYỆT ĐỈNH",
+    "short_name": "CH.IV • HUYẾT NGUYỆT ĐỈNH",
+    "accent_color": "#EF4444",
+    "parallax_theme": "blood_moon_peak",
+    "stage_rule_id": "heaven_lightning",
+    "stage_rule_name": "Thiên Lôi Giáng Thế",
+    "stage_rule_desc": "Sét đánh xuống theo vệt báo trước, tạo màn né sét tốc độ cao dưới huyết nguyệt.",
+    "boss_id": "boss_crimson_thunder",
+    "boss_name": "Xích Lôi Tôn Chủ",
+    "boss_story": "Chưởng môn cũ hấp thụ cả Lôi Kiếp lẫn Cổ Ngữ để bước sang cảnh giới bất tử.",
+    "boss_dialogues": {
+      "intro": "Dám leo lên Huyết Nguyệt Đỉnh nghênh lôi?",
+      "phase2": "Thiên đạo không dung, ta tự lập đạo!",
+      "defeat": "Lôi kiếp tan rồi... đạo tâm quy về hư..."
+    },
+    "reward_glyph_id": "glyph_thunder_word",
+    "reward_glyph_name": "Lôi Ngữ Ấn",
+    "reward_glyph_desc": "Đánh lan tia sét khi kích hoạt Cổ Ấn."
+  }
+]

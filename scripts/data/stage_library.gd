@@ -7,13 +7,13 @@ static func get_stage(idx: int) -> StageData:
 	s.stage_index = clampi(idx, 1, 10)
 	match s.stage_index:
 		1:
-			s.title = "Tầng 1 — Ngục Tro Tàn"
-			s.hp_multiplier = 0.85
-			s.gold_clear_reward = 100
+			s.title = "Chương I — Bỉ Ngạn Lâm"
+			s.hp_multiplier = 1.0
+			s.gold_clear_reward = 600
 			s.wave_queues = [
-				PackedStringArray(["goblin", "goblin", "goblin", "goblin", "goblin"]),
-				PackedStringArray(["goblin", "goblin", "goblin", "sniper", "goblin"]),
-				PackedStringArray(["goblin", "goblin", "sniper", "goblin", "goblin", "goblin"]),
+				PackedStringArray(["ho_anh_tieu_yeu", "ho_anh_tieu_yeu", "mo_binh_khien_go"]),
+				PackedStringArray(["hex_weaver", "hex_weaver", "ho_anh_tieu_yeu"]),
+				PackedStringArray(["boss_bone_fox"]),
 			]
 		2:
 			s.title = "Tầng 2 — Hành Lang Khiên Sắt"

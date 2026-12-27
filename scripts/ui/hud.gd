@@ -26,6 +26,9 @@ var _hero_name: String = ""
 var _hero_lv: int = 1
 var _hp_ratio: float = 1.0
 var _danger_pulse: float = 0.0
+var _boss_quote: String = ""
+var _boss_accent: Color = Color(0.133, 0.827, 0.933)
+var _boss_quote_lbl: Label = null
 
 func _ready() -> void:
 	PixelUiTheme.apply_to_tree(self)
@@ -37,6 +40,7 @@ func _ready() -> void:
 	EventBus.gold_changed.connect(_on_gold_changed)
 	EventBus.wave_progressed.connect(_on_wave_progressed)
 	EventBus.boss_hp_changed.connect(_on_boss_hp)
+	EventBus.boss_dialogue_changed.connect(_on_boss_dialogue)
 	EventBus.overcharge_changed.connect(_on_overcharge)
 	EventBus.glyph_charges_changed.connect(_on_glyphs)
 	EventBus.loadout_preset_changed.connect(_on_preset_changed)
@@ -56,12 +60,14 @@ func _ready() -> void:
 	_on_gold_changed(GameState.gold)
 	_refresh_badges()
 	boss_box.visible = false
+	_ensure_boss_quote_label()
 	queue_redraw()
 
 func _exit_tree() -> void:
 	for p in [
 		[EventBus.player_stats_changed, _on_player_stats], [EventBus.gold_changed, _on_gold_changed],
 		[EventBus.wave_progressed, _on_wave_progressed], [EventBus.boss_hp_changed, _on_boss_hp],
+		[EventBus.boss_dialogue_changed, _on_boss_dialogue],
 		[EventBus.overcharge_changed, _on_overcharge], [EventBus.glyph_charges_changed, _on_glyphs],
 		[EventBus.loadout_preset_changed, _on_preset_changed], [EventBus.hero_leveled_up, _on_hero_leveled_up],
 	]:
@@ -117,18 +123,55 @@ func _on_player_stats(hp: float, max_hp: float, mana: float, max_mana: float) ->
 func _on_gold_changed(total: int) -> void: gold_label.text = "V:%d" % total
 
 func _on_wave_progressed(wave_idx: int, total_waves: int, is_endless: bool) -> void:
+	if GameState.start_in_training:
+		wave_label.text = "PHÒNG TẬP"
+		return
 	wave_label.text = ("ENDLESS W%d" % wave_idx) if is_endless else ("WAVE %d/%d" % [wave_idx, total_waves])
+
+func _ensure_boss_quote_label() -> void:
+	if _boss_quote_lbl != null:
+		return
+	_boss_quote_lbl = Label.new()
+	_boss_quote_lbl.name = "BossQuoteLabel"
+	_boss_quote_lbl.position = Vector2(110, boss_box.position.y + boss_box.size.y + 4.0)
+	_boss_quote_lbl.size = Vector2(260, 14)
+	_boss_quote_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_boss_quote_lbl.clip_text = true
+	_boss_quote_lbl.visible = false
+	_boss_quote_lbl.add_theme_font_size_override("font_size", 7)
+	_boss_quote_lbl.add_theme_color_override("font_color", Color(0.92, 0.96, 1.0))
+	_boss_quote_lbl.add_theme_color_override("font_outline_color", Color(0.03, 0.04, 0.08, 1.0))
+	_boss_quote_lbl.add_theme_constant_override("outline_size", 2)
+	add_child(_boss_quote_lbl)
+
+
+func _on_boss_dialogue(text: String, accent: Color) -> void:
+	_boss_quote = text
+	_boss_accent = accent
+	_ensure_boss_quote_label()
+	if _boss_quote_lbl != null:
+		_boss_quote_lbl.text = "\"%s\"" % text if not text.is_empty() else ""
+		_boss_quote_lbl.add_theme_color_override("font_color", accent.lightened(0.45))
+		_boss_quote_lbl.visible = boss_box.visible and not text.is_empty()
+	queue_redraw()
+
 
 func _on_boss_hp(boss_name: String, hp: float, max_hp: float, vis: bool) -> void:
 	boss_box.visible = vis
 	if vis:
 		boss_fill.size.x = _max_boss_w * clampf(hp / maxf(1.0, max_hp), 0.0, 1.0)
 		boss_label.text = "%s (%d)" % [boss_name, int(ceil(hp))]
+	if _boss_quote_lbl != null:
+		_boss_quote_lbl.position = Vector2(110, boss_box.position.y + boss_box.size.y + 4.0)
+		_boss_quote_lbl.visible = vis and not _boss_quote.is_empty()
 	queue_redraw()
 
 func _on_overcharge(active: bool) -> void: _overcharge_on = active; _refresh_badges()
 
-func _on_glyphs(cur: int, _max_c: int) -> void: _glyphs = cur; _refresh_badges()
+func _on_glyphs(cur: int, _max_c: int) -> void:
+	_glyphs = cur
+	_refresh_badges()
+	queue_redraw()
 
 func _refresh_badges() -> void:
 	if _glyphs >= GameState.MAX_GLYPH_CHARGES:
@@ -157,7 +200,7 @@ func _on_hero_leveled_up(hero_id: StringName, new_level: int) -> void:
 		queue_redraw()
 
 func _draw() -> void:
-	_HudDrawer.draw_hud(self, {"portrait_tex": _portrait_tex, "hero_name": _hero_name, "hero_lv": _hero_lv, "boss_box": boss_box, "kill_combo": GameState.kill_combo, "hp_ratio": _hp_ratio, "danger_pulse": _danger_pulse, "canvas_size": size})
+	_HudDrawer.draw_hud(self, {"portrait_tex": _portrait_tex, "hero_name": _hero_name, "hero_lv": _hero_lv, "boss_box": boss_box, "kill_combo": GameState.kill_combo, "hp_ratio": _hp_ratio, "danger_pulse": _danger_pulse, "canvas_size": size, "glyphs": _glyphs, "boss_quote": _boss_quote, "boss_accent": _boss_accent})
 
 func _on_pause_pressed() -> void:
 	var cc := get_node_or_null("../../CombatController") as CombatController

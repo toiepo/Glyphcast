@@ -3,6 +3,7 @@ extends PanelContainer
 
 signal closed
 signal changed
+signal training_requested(hero_id: StringName)
 
 const _Prog := preload("res://scripts/data/progression_service.gd")
 const _EqCat := preload("res://scripts/data/equipment_catalog.gd")
@@ -34,6 +35,9 @@ func _init() -> void:
 	hdr.add_child(title)
 	_gold_lbl = _lbl("", 8, Color(1.0, 0.88, 0.36))
 	hdr.add_child(_gold_lbl)
+	var try_btn := _btn("Thử Tướng", 8, func(): training_requested.emit(_focus_hero), "teal")
+	try_btn.custom_minimum_size = Vector2(64, 20)
+	hdr.add_child(try_btn)
 	var cls := _btn("Đóng", 8, func(): closed.emit(), "normal")
 	cls.custom_minimum_size = Vector2(44, 20)
 	hdr.add_child(cls)

@@ -190,5 +190,7 @@ static func get_combat_skills(hero_id: StringName) -> Array[SkillData]:
 
 static func get_hero_stat_mults(hero_id: StringName) -> Dictionary:
 	var h_lv: int = get_hero_level(hero_id)
-	var p_mult: float = get_player_power_mult()
+	var stars: int = clampi(int((SaveManager.data.get("hero_stars", {}) as Dictionary).get(String(hero_id), 1)), 1, 5)
+	var star_m: float = 1.0 + float(stars - 1) * 0.12
+	var p_mult: float = get_player_power_mult() * star_m
 	return {"hp_mult": (1.0 + float(h_lv - 1) * 0.06) * p_mult, "auto_dmg_mult": (1.0 + float(h_lv - 1) * 0.05) * p_mult, "skill_power_mult": (1.0 + float(h_lv - 1) * 0.04) * p_mult, "speed_bonus": float(h_lv - 1) * 1.2}

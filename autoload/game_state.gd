@@ -25,6 +25,9 @@ var all_heroes: Dictionary = {}
 var hero_order: Array[StringName] = [&"runebreaker", &"iron_paladin", &"frost_stalker", &"sword_master", &"sylvan_ranger"]
 var selected_stage_idx: int = 1
 var start_in_endless: bool = false
+var start_in_training: bool = false
+var training_hero_id: StringName = &""
+var training_zero_cd: bool = true
 var gold: int = 0
 var glyph_charges: int = 0
 var overcharge_timer: float = 0.0
@@ -54,8 +57,16 @@ func register_kill() -> int:
 	kill_combo += 1; combo_timer = 3.8; _Quest.record_combo(kill_combo); return kill_combo
 
 func get_selected_hero() -> HeroData:
+	if start_in_training and not training_hero_id.is_empty() and all_heroes.has(training_hero_id):
+		return all_heroes[training_hero_id] as HeroData
 	var hid := StringName(SaveManager.data.get("selected_hero_id", "runebreaker"))
 	return all_heroes[hid] as HeroData if (all_heroes.has(hid) and _Prog.is_hero_unlocked(hid)) else all_heroes[&"runebreaker"] as HeroData
+
+func set_training_hero(hero_id: StringName) -> bool:
+	if not all_heroes.has(hero_id): return false
+	training_hero_id = hero_id
+	EventBus.loadout_preset_changed.emit((all_heroes[hero_id] as HeroData).display_name)
+	return true
 
 func select_hero(hero_id: StringName) -> bool:
 	if not all_heroes.has(hero_id) or not _Prog.is_hero_unlocked(hero_id): return false
@@ -132,9 +143,23 @@ func get_equipped_skills() -> Array[SkillData]:
 			if all_skills.has(StringName(sid_s)): result.append(all_skills[StringName(sid_s)] as SkillData)
 	return result
 
-func get_combat_skills() -> Array[SkillData]: return _Prog.get_combat_skills(get_selected_hero().id)
+func get_combat_skills() -> Array[SkillData]:
+	if start_in_training:
+		var hero := get_selected_hero()
+		var out: Array[SkillData] = []
+		if hero != null:
+			for sid_s in hero.default_loadout:
+				if all_skills.has(StringName(sid_s)): out.append(all_skills[StringName(sid_s)] as SkillData)
+			if not hero.hidden_skill_id.is_empty() and all_skills.has(hero.hidden_skill_id):
+				out.append(all_skills[hero.hidden_skill_id] as SkillData)
+		return out
+	return _Prog.get_combat_skills(get_selected_hero().id)
 
 func toggle_preset() -> void:
+	if start_in_training:
+		var idx_t: int = hero_order.find(get_selected_hero().id)
+		set_training_hero(hero_order[(idx_t + 1) % hero_order.size()])
+		return
 	var unlocked: Array[StringName] = []
 	for hid in hero_order:
 		if _Prog.is_hero_unlocked(hid): unlocked.append(hid)

@@ -90,38 +90,53 @@ func _advance_or_close() -> void:
 func _draw() -> void:
 	if not _active:
 		return
-	if _blocking:
-		draw_rect(Rect2(Vector2.ZERO, size), Color(0.02, 0.02, 0.05, 0.52))
+	var font := ThemeDB.fallback_font
+	var visible_text: String = _full_text.substr(0, int(_shown_chars))
 
-	var box_h: float = 60.0 if _blocking else 44.0
+	if _blocking:
+		# Cinematic letterbox bars (top + bottom) with centered speaker & subtitle
+		draw_rect(Rect2(0.0, 0.0, size.x, 22.0), Color(0.02, 0.02, 0.04, 0.96))
+		draw_line(Vector2(0.0, 22.0), Vector2(size.x, 22.0), Color(0.95, 0.80, 0.36, 0.55), 1.0)
+		var bar_y: float = size.y - 56.0
+		draw_rect(Rect2(0.0, bar_y, size.x, 56.0), Color(0.02, 0.02, 0.04, 0.96))
+		draw_line(Vector2(0.0, bar_y), Vector2(size.x, bar_y), Color(_accent.r, _accent.g, _accent.b, 0.82), 1.2)
+
+		var portrait := Rect2(Vector2(14.0, bar_y + 8.0), Vector2(40.0, 40.0))
+		PixelUiTheme.draw_pixel_box(self, portrait, Color(0.05, 0.05, 0.09, 1.0), _accent, Color(1.0, 0.88, 0.48))
+		var ptex: Texture2D = _get_portrait_for_speaker(_speaker)
+		if ptex != null:
+			draw_texture_rect(ptex, portrait.grow(-2.0), false)
+
+		var text_x: float = portrait.end.x + 12.0
+		var text_w: float = size.x - text_x - 20.0
+		draw_string_outline(font, Vector2(text_x, bar_y + 15.0), _speaker.to_upper(), HORIZONTAL_ALIGNMENT_CENTER, text_w, 9, 2, Color(0.0, 0.0, 0.0, 1.0))
+		draw_string(font, Vector2(text_x, bar_y + 15.0), _speaker.to_upper(), HORIZONTAL_ALIGNMENT_CENTER, text_w, 9, Color(1.0, 0.88, 0.42))
+		draw_multiline_string(font, Vector2(text_x, bar_y + 28.0), visible_text, HORIZONTAL_ALIGNMENT_CENTER, text_w, 8, -1, Color(1.0, 0.98, 0.94))
+
+		if _shown_chars >= float(_full_text.length()):
+			draw_string_outline(font, Vector2(0.0, size.y - 6.0), "Chạm để tiếp tục ▶", HORIZONTAL_ALIGNMENT_RIGHT, size.x - 10.0, 7, 2, Color(0.0, 0.0, 0.0, 1.0))
+			draw_string(font, Vector2(0.0, size.y - 6.0), "Chạm để tiếp tục ▶", HORIZONTAL_ALIGNMENT_RIGHT, size.x - 10.0, 7, Color(1.0, 0.92, 0.48))
+		return
+
+	var box_h: float = 44.0
 	var box_w: float = minf(size.x - 44.0, 368.0)
 	var box_x: float = (size.x - box_w) * 0.5
-	var box_y: float = size.y * 0.5 - box_h * 0.5 if _blocking else 38.0
-	var box := Rect2(box_x, box_y, box_w, box_h)
-	PixelUiTheme.draw_pixel_box(self, box, Color(0.08, 0.07, 0.14, 0.96), Color(_accent.r, _accent.g, _accent.b, 0.92), Color(0.95, 0.82, 0.4, 0.9))
+	var box := Rect2(box_x, 38.0, box_w, box_h)
+	PixelUiTheme.draw_pixel_box(self, box, Color(0.08, 0.07, 0.14, 0.94), Color(_accent.r, _accent.g, _accent.b, 0.90), Color(0.95, 0.82, 0.4, 0.88))
 
-	# Khung chân dung thật 3/4 (portrait_*.png) kiểu pixel notch
-	var portrait := Rect2(box.position + Vector2(6, 6), Vector2(32, 32 if not _blocking else 42))
-	PixelUiTheme.draw_pixel_box(self, portrait, Color(0.04, 0.04, 0.08, 1.0), _accent, Color(1.0, 0.88, 0.48))
-	var ptex: Texture2D = _get_portrait_for_speaker(_speaker)
-	if ptex != null:
-		draw_texture_rect(ptex, portrait.grow(-2.0), false)
+	var portrait_s := Rect2(box.position + Vector2(6, 6), Vector2(32, 32))
+	PixelUiTheme.draw_pixel_box(self, portrait_s, Color(0.04, 0.04, 0.08, 1.0), _accent, Color(1.0, 0.88, 0.48))
+	var ptex_s: Texture2D = _get_portrait_for_speaker(_speaker)
+	if ptex_s != null:
+		draw_texture_rect(ptex_s, portrait_s.grow(-2.0), false)
 	else:
-		draw_rect(portrait.grow(-5.0), Color(_accent.r, _accent.g, _accent.b, 0.25))
-		draw_rect(portrait.grow(-9.0), _accent, false, 1.0)
+		draw_rect(portrait_s.grow(-5.0), Color(_accent.r, _accent.g, _accent.b, 0.25))
 
-	var font := ThemeDB.fallback_font
-	var text_x: float = portrait.end.x + 8.0
-	var text_w: float = box.end.x - text_x - 8.0
-	draw_string_outline(font, Vector2(text_x, box.position.y + 15.0), _speaker, HORIZONTAL_ALIGNMENT_LEFT, text_w, 10, 2, Color(0.03, 0.025, 0.06, 1.0))
-	draw_string(font, Vector2(text_x, box.position.y + 15.0), _speaker, HORIZONTAL_ALIGNMENT_LEFT, text_w, 10, _accent)
-
-	var visible_text: String = _full_text.substr(0, int(_shown_chars))
-	draw_multiline_string(font, Vector2(text_x, box.position.y + 28.0), visible_text, HORIZONTAL_ALIGNMENT_LEFT, text_w, 9, -1, Color(1.0, 0.98, 0.95))
-
-	if _blocking and _shown_chars >= float(_full_text.length()):
-		draw_string_outline(font, Vector2(box.position.x, box.end.y - 6.0), "Chạm để tiếp tục ▶", HORIZONTAL_ALIGNMENT_RIGHT, box.size.x - 8.0, 8, 2, Color(0.03, 0.025, 0.06, 1.0))
-		draw_string(font, Vector2(box.position.x, box.end.y - 6.0), "Chạm để tiếp tục ▶", HORIZONTAL_ALIGNMENT_RIGHT, box.size.x - 8.0, 8, Color(1.0, 0.92, 0.48))
+	var sx: float = portrait_s.end.x + 8.0
+	var sw: float = box.end.x - sx - 8.0
+	draw_string_outline(font, Vector2(sx, box.position.y + 15.0), _speaker, HORIZONTAL_ALIGNMENT_LEFT, sw, 9, 2, Color(0.03, 0.025, 0.06, 1.0))
+	draw_string(font, Vector2(sx, box.position.y + 15.0), _speaker, HORIZONTAL_ALIGNMENT_LEFT, sw, 9, _accent)
+	draw_multiline_string(font, Vector2(sx, box.position.y + 28.0), visible_text, HORIZONTAL_ALIGNMENT_LEFT, sw, 8, -1, Color(1.0, 0.98, 0.95))
 
 
 func _get_portrait_for_speaker(speaker: String) -> Texture2D:

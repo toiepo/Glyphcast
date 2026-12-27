@@ -1,11 +1,11 @@
 class_name HudDrawer
 extends RefCounted
 
-const COL_METAL_BG := Color(0.085, 0.075, 0.14, 0.94)
-const COL_GOLD := Color(0.88, 0.72, 0.3, 1.0)
-const COL_GOLD_DIM := Color(0.56, 0.44, 0.2, 0.85)
-const COL_TEAL := Color(0.3, 0.88, 0.82, 0.9)
-const COL_CRIMSON := Color(0.92, 0.28, 0.38, 1.0)
+const COL_METAL_BG := Color(0.051, 0.075, 0.129, 0.84)
+const COL_GOLD := Color(0.84, 0.70, 0.36, 0.88)
+const COL_GOLD_DIM := Color(0.45, 0.86, 0.96, 0.50)
+const COL_TEAL := Color(0.133, 0.827, 0.933, 0.92)
+const COL_CRIMSON := Color(0.937, 0.267, 0.267, 1.0)
 
 
 static func style_top_buttons(preset_btn: Button, reset_btn: Button) -> void:
@@ -44,9 +44,13 @@ static func draw_hud(canvas: CanvasItem, data: Dictionary) -> void:
 	var hp_ratio: float = float(data.get("hp_ratio", 1.0))
 	var danger_pulse: float = float(data.get("danger_pulse", 0.0))
 	var canvas_size: Vector2 = data.get("canvas_size", Vector2(480, 270))
+	var glyphs: int = int(data.get("glyphs", 0))
+	var boss_quote: String = String(data.get("boss_quote", ""))
+	var boss_accent: Color = data.get("boss_accent", COL_TEAL) as Color
 
-	# 1. Top-left Notched Pixel Hero Portrait + HP/MP + Level Cluster
-	PixelUiTheme.draw_pixel_box(canvas, Rect2(Vector2(4, 3), Vector2(150, 28)), COL_METAL_BG, COL_GOLD_DIM, COL_GOLD)
+	# 1. Top-left Minimal Dark Glass Hero Portrait + HP/MP + Level Cluster
+	canvas.draw_rect(Rect2(Vector2(4, 3), Vector2(150, 28)), COL_METAL_BG)
+	canvas.draw_rect(Rect2(Vector2(4, 3), Vector2(150, 28)), COL_GOLD_DIM, false, 1.0)
 	var p_rect := Rect2(Vector2(7, 4), Vector2(26, 26))
 	canvas.draw_rect(p_rect, Color(0.04, 0.035, 0.07, 1.0))
 	if portrait_tex != null:
@@ -60,24 +64,42 @@ static func draw_hud(canvas: CanvasItem, data: Dictionary) -> void:
 	canvas.draw_rect(lv_rect, COL_GOLD_DIM, false, 1.0)
 	canvas.draw_string(font, lv_rect.position + Vector2(0, 8.5), "L%d" % hero_lv, HORIZONTAL_ALIGNMENT_CENTER, lv_rect.size.x, 7, Color(1.0, 0.92, 0.56))
 
-	# Hero name + level compact dark pill strictly clear of BossBar (x>=127) and wall torches
+	# Hero name + level + 3 glowing diamond pips (ẤN ◇ ◇ ◇)
 	if not hero_name.is_empty():
-		var tag: String = "%s Lv.%d" % [hero_name, hero_lv]
-		var tag_rect := Rect2(Vector2(4, 33), Vector2(118, 14))
-		PixelUiTheme.draw_pixel_box(canvas, tag_rect, COL_METAL_BG, COL_GOLD_DIM, COL_GOLD)
+		var tag: String = "%s L%d" % [hero_name, hero_lv]
+		var tag_rect := Rect2(Vector2(4, 33), Vector2(150, 14))
+		canvas.draw_rect(tag_rect, COL_METAL_BG)
+		canvas.draw_rect(tag_rect, Color(COL_GOLD.r, COL_GOLD.g, COL_GOLD.b, 0.48), false, 1.0)
 		var tag_pos := tag_rect.position + Vector2(4, 10)
-		canvas.draw_string_outline(font, tag_pos, tag, HORIZONTAL_ALIGNMENT_LEFT, 110, 7, 2, Color(0.03, 0.02, 0.06, 1.0))
-		canvas.draw_string(font, tag_pos, tag, HORIZONTAL_ALIGNMENT_LEFT, 110, 7, Color(1.0, 0.95, 0.78))
+		canvas.draw_string_outline(font, tag_pos, tag, HORIZONTAL_ALIGNMENT_LEFT, 96, 7, 2, Color(0.03, 0.04, 0.08, 1.0))
+		canvas.draw_string(font, tag_pos, tag, HORIZONTAL_ALIGNMENT_LEFT, 96, 7, Color(0.96, 0.94, 0.88))
+		canvas.draw_string(font, tag_rect.position + Vector2(100, 10), "ẤN", HORIZONTAL_ALIGNMENT_LEFT, 16, 7, COL_TEAL)
+		for gi in range(3):
+			var dc := tag_rect.position + Vector2(118.0 + float(gi) * 10.5, 7.0)
+			var pts := PackedVector2Array([dc + Vector2(0, -3.5), dc + Vector2(3.5, 0), dc + Vector2(0, 3.5), dc + Vector2(-3.5, 0)])
+			if gi < glyphs:
+				canvas.draw_colored_polygon(pts, Color(1.0, 0.90, 0.36) if glyphs >= 3 else COL_TEAL)
+			else:
+				canvas.draw_colored_polygon(pts, Color(0.10, 0.14, 0.22, 0.9))
+			var ol := pts.duplicate(); ol.append(pts[0])
+			canvas.draw_polyline(ol, COL_GOLD if gi < glyphs else Color(0.45, 0.56, 0.72, 0.75), 1.0)
 
-	# 2. Center Wave & Glyph Pixel Crest Box
-	PixelUiTheme.draw_pixel_box(canvas, Rect2(Vector2(174, 3), Vector2(112, 27)), COL_METAL_BG, COL_GOLD_DIM, COL_TEAL)
+	# 2. Center Wave & Glyph Crest Box (Dark Glass)
+	canvas.draw_rect(Rect2(Vector2(174, 3), Vector2(112, 27)), COL_METAL_BG)
+	canvas.draw_rect(Rect2(Vector2(174, 3), Vector2(112, 27)), Color(COL_TEAL.r, COL_TEAL.g, COL_TEAL.b, 0.55), false, 1.0)
 
-	# 3. Top-right Gold Pixel Pill Frame (matches GoldLabel 320..384)
-	PixelUiTheme.draw_pixel_box(canvas, Rect2(Vector2(320, 5), Vector2(64, 19)), COL_METAL_BG, COL_GOLD_DIM, COL_GOLD)
+	# 3. Top-right Gold Pill Frame (Dark Glass)
+	canvas.draw_rect(Rect2(Vector2(320, 5), Vector2(64, 19)), COL_METAL_BG)
+	canvas.draw_rect(Rect2(Vector2(320, 5), Vector2(64, 19)), Color(COL_GOLD.r, COL_GOLD.g, COL_GOLD.b, 0.55), false, 1.0)
 
-	# 4. Ornate Pixel Boss Bar Bezel when visible
+	# 4. Sleek Boss Bar Bezel + subtle quote backdrop strip when visible
 	if boss_box != null and boss_box.visible:
-		PixelUiTheme.draw_pixel_box(canvas, Rect2(boss_box.position - Vector2(3, 2), boss_box.size + Vector2(6, 4)), COL_METAL_BG, COL_CRIMSON, COL_GOLD)
+		canvas.draw_rect(Rect2(boss_box.position - Vector2(3, 2), boss_box.size + Vector2(6, 4)), COL_METAL_BG)
+		canvas.draw_rect(Rect2(boss_box.position - Vector2(3, 2), boss_box.size + Vector2(6, 4)), COL_CRIMSON, false, 1.0)
+		if not boss_quote.is_empty():
+			var qr := Rect2(Vector2(112, boss_box.position.y + boss_box.size.y + 3.0), Vector2(256, 14))
+			canvas.draw_rect(qr, Color(0.05, 0.075, 0.13, 0.72))
+			canvas.draw_line(Vector2(qr.position.x + 12, qr.end.y), Vector2(qr.end.x - 12, qr.end.y), Color(boss_accent.r, boss_accent.g, boss_accent.b, 0.55), 1.0)
 
 	# 5. Live Kill Combo pixel badge (clear of hero pill y=33..47)
 	if kill_combo >= 3:

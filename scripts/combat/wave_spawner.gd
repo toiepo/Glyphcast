@@ -6,6 +6,7 @@ signal campaign_cleared(stage_idx: int, gold_reward: int)
 signal perk_milestone_reached
 
 const _ArenaObs := preload("res://scripts/combat/arena_obstacles.gd")
+const _SideBg := preload("res://scripts/combat/side_scroller_bg_drawer.gd")
 
 var enemies_parent: Node2D = null
 var projectiles_parent: Node2D = null
@@ -35,6 +36,12 @@ func _ready() -> void:
 	_enemy_db[&"hex_weaver"] = load("res://resources/enemies/hex_weaver.tres")
 	_enemy_db[&"boss_warden"] = load("res://resources/enemies/iron_warden.tres")
 	_enemy_db[&"boss_archlich"] = load("res://resources/enemies/archlich_malakor.tres")
+	_enemy_db[&"boss_sword_saint"] = load("res://resources/enemies/sword_saint.tres")
+	_enemy_db[&"boss_bone_fox"] = load("res://resources/enemies/bone_fox.tres")
+	_enemy_db[&"boss_tomb_priest"] = load("res://resources/enemies/tomb_priest.tres")
+	_enemy_db[&"boss_crimson_thunder"] = load("res://resources/enemies/crimson_thunder.tres")
+	_enemy_db[&"ho_anh_tieu_yeu"] = load("res://resources/enemies/ho_anh_tieu_yeu.tres")
+	_enemy_db[&"mo_binh_khien_go"] = load("res://resources/enemies/mo_binh_khien_go.tres")
 
 
 func start_stage(p_stage_idx: int, endless_mode: bool = false) -> void:
@@ -77,6 +84,10 @@ func next_wave() -> void:
 	EventBus.wave_progressed.emit(current_wave, get_total_waves(), is_endless)
 	var hp_mult: float = (1.0 + 0.18 * float(maxi(0, current_wave - 1))) if is_endless else stage_data.hp_multiplier
 	var queue: PackedStringArray = _build_wave_queue(current_wave)
+	if not is_endless and stage_data != null and stage_data.stage_index == 1 and current_wave == 2:
+		var rules := get_tree().get_first_node_in_group("stage_rules") if is_inside_tree() else null
+		if rules != null and rules.has_method("trigger_mist_now"):
+			rules.call("trigger_mist_now")
 	_spawn_sequence(queue, hp_mult)
 
 
@@ -93,13 +104,25 @@ func _build_wave_queue(wave_idx: int) -> PackedStringArray:
 			q.append("hex_weaver")
 		if wave_idx % 10 == 0:
 			q.append("boss_archlich")
+		elif wave_idx % 7 == 0:
+			q.append("boss_sword_saint")
 		elif wave_idx % 5 == 0:
 			q.append("boss_warden")
 		return q
 
 	var wi: int = wave_idx - 1
 	if stage_data != null and wi >= 0 and wi < stage_data.wave_queues.size():
-		return stage_data.wave_queues[wi] as PackedStringArray
+		var sq := (stage_data.wave_queues[wi] as PackedStringArray).duplicate()
+		if wi == stage_data.wave_queues.size() - 1:
+			if stage_data.stage_index == 1 and not sq.has("boss_bone_fox"):
+				sq.append("boss_bone_fox")
+			elif stage_data.stage_index == 2 and not sq.has("boss_sword_saint"):
+				sq.append("boss_sword_saint")
+			elif stage_data.stage_index == 5 and not sq.has("boss_tomb_priest"):
+				sq.append("boss_tomb_priest")
+			elif stage_data.stage_index == 10 and not sq.has("boss_crimson_thunder"):
+				sq.append("boss_crimson_thunder")
+		return sq
 	return PackedStringArray(["goblin", "goblin"])
 
 
@@ -142,20 +165,40 @@ func _spawn_enemy(id: StringName, hp_mult: float) -> void:
 		return
 	var data := _enemy_db[id] as EnemyData
 	var enemy: EnemyBase
-	if id == &"boss_archlich" or data.archetype == EnemyData.Archetype.BOSS_ARCHLICH or data.id == &"archlich_malakor":
+	if id == &"boss_tomb_priest" or data.id == &"tomb_priest":
+		enemy = BossTombPriest.new()
+	elif id == &"boss_bone_fox" or data.id == &"bone_fox":
+		enemy = BossBoneFox.new()
+	elif id == &"boss_crimson_thunder" or data.id == &"crimson_thunder":
+		enemy = BossCrimsonThunder.new()
+	elif id == &"boss_sword_saint" or data.id == &"sword_saint":
+		enemy = BossSwordSaint.new()
+	elif id == &"boss_archlich" or data.archetype == EnemyData.Archetype.BOSS_ARCHLICH or data.id == &"archlich_malakor":
 		enemy = BossArchlich.new()
 	elif id == &"boss_warden" or data.archetype == EnemyData.Archetype.BOSS_WARDEN or data.id == &"iron_warden" or data.is_boss:
 		enemy = BossWarden.new()
+	elif id == &"ho_anh_tieu_yeu" or data.id == &"ho_anh_tieu_yeu":
+		enemy = EnemyHoAnh.new()
+	elif id == &"mo_binh_khien_go" or data.id == &"mo_binh_khien_go":
+		enemy = EnemyMoBinh.new()
 	elif data.archetype == EnemyData.Archetype.HEX_WEAVER:
 		enemy = EnemyHexWeaver.new()
 	else:
 		enemy = EnemyBase.new()
 	enemy.arena_bounds = arena_bounds
 	var desired: Vector2
-	if data.is_boss:
-		desired = Vector2(388.0, arena_bounds.get_center().y)
+	if enemy is BossArchlich or enemy is BossTombPriest:
+		desired = Vector2(392.0, 108.0)
+	elif data.is_boss:
+		desired = Vector2(408.0, _SideBg.GROUND_Y - 20.0)
+	elif data.archetype == EnemyData.Archetype.HEX_WEAVER:
+		desired = Vector2(randf_range(340.0, 444.0), randf_range(104.0, 132.0))
+	elif id == &"ho_anh_tieu_yeu" and current_wave == 2 and stage_data != null and stage_data.stage_index == 1:
+		desired = Vector2(368.0, 174.0 - maxf(8.0, data.box_size.y * 0.5))
+	elif data.archetype == EnemyData.Archetype.SNIPER and randf() < 0.5:
+		desired = Vector2(randf_range(330.0, 405.0), 174.0 - maxf(8.0, data.box_size.y * 0.5))
 	else:
-		desired = Vector2(randf_range(arena_bounds.end.x - 84.0, arena_bounds.end.x - 18.0), randf_range(arena_bounds.position.y + 22.0, arena_bounds.end.y - 22.0))
+		desired = Vector2(randf_range(375.0, 452.0), _SideBg.GROUND_Y - maxf(8.0, data.box_size.y * 0.5))
 	var obs: _ArenaObs = arena_obstacles
 	if obs == null and is_inside_tree():
 		obs = get_tree().get_first_node_in_group("arena_obstacles") as _ArenaObs

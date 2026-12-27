@@ -10,6 +10,7 @@ signal player_stats_changed(hp: float, max_hp: float, mana: float, max_mana: flo
 signal gold_changed(total_gold: int)
 signal wave_progressed(wave_idx: int, total_waves: int, is_endless: bool)
 signal boss_hp_changed(boss_name: String, hp: float, max_hp: float, visible: bool)
+signal boss_dialogue_changed(text: String, accent: Color)
 signal perk_selection_requested(choices: Array)
 signal perk_selected(perk: PerkData)
 signal loadout_preset_changed(preset_name: String)

@@ -13,6 +13,10 @@ var _enraged: bool = false
 
 func setup(p_data: EnemyData, hp_mult: float, pos: Vector2, p_proj: Node2D, p_vfx: Node2D) -> void:
 	super.setup(p_data, hp_mult, pos, p_proj, p_vfx)
+	if _sprite != null and _using_chibi_sheet:
+		_base_scale = 0.56
+		_sprite.scale = Vector2(_base_scale, _base_scale)
+		_sprite.position.y = -24.0
 	EventBus.boss_hp_changed.emit(p_data.display_name, hp, max_hp, true)
 
 
@@ -61,7 +65,7 @@ func _tick_ai(delta: float, player: PlayerEntity, speed_mult: float) -> void:
 	if _slam_cd <= 0.0:
 		_slam_active = true
 		_slam_timer = 0.0
-		_slam_pos = player.global_position
+		_slam_pos = Vector2(player.global_position.x, _SideBg.GROUND_Y - 8.0)
 		_slam_cd = 3.1 if _enraged else 4.6
 		return
 
@@ -70,7 +74,8 @@ func _tick_ai(delta: float, player: PlayerEntity, speed_mult: float) -> void:
 	var spd: float = data.move_speed * (1.28 if _enraged else 1.0) * speed_mult
 	if dist > get_hit_radius() + player.hit_radius + 4.0:
 		if not status.is_rooted():
-			_BossHelper.move_steered(self, to_p.normalized(), spd * delta)
+			var horiz_dir := Vector2(signf(to_p.x) if absf(to_p.x) > 1.0 else -1.0, 0.0)
+			_BossHelper.move_steered(self, horiz_dir, spd * delta)
 	elif _attack_cd <= 0.0:
 		_melee_windup_timer = 0.24
 
@@ -80,7 +85,14 @@ func _execute_slam(player: PlayerEntity) -> void:
 	_slam_timer = 0.0
 	trigger_attack_anim(0.42)
 	if vfx_parent != null:
-		BoxVfx.spawn_ring(vfx_parent, _slam_pos, SLAM_RADIUS, Color(1.0, 0.2, 0.35), 0.28)
+		BoxVfx.spawn_light_pillar(vfx_parent, _slam_pos.x, _SideBg.GROUND_Y, 44.0, Color(1.0, 0.32, 0.24), 0.50)
+		BoxVfx.spawn_shockwave_vfx(vfx_parent, Vector2(_slam_pos.x, _SideBg.GROUND_Y), Color(1.0, 0.42, 0.24), 0.32)
+	# Launch 2 jumpable ground shockwave projectiles left & right!
+	if projectiles_parent != null:
+		for sx in [-1.0, 1.0]:
+			var wave := Projectile.new()
+			wave.setup(Vector2(_slam_pos.x, _SideBg.GROUND_Y - 10.0), Vector2(sx, 0.0), 145.0, data.contact_damage * 0.7, true, Color(1.0, 0.36, 0.22), self)
+			projectiles_parent.add_child(wave)
 	if player != null and is_instance_valid(player):
 		if player.global_position.distance_to(_slam_pos) <= SLAM_RADIUS:
 			if player.is_parrying():

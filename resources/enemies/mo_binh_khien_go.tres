@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="EnemyData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/enemy_data.gd" id="1_enemy"]
+
+[resource]
+script = ExtResource("1_enemy")
+id = &"mo_binh_khien_go"
+display_name = "Mộ Binh Khiên Gỗ"
+archetype = 1
+box_size = Vector2(26, 30)
+body_color = Color(0.48, 0.36, 0.24, 1)
+accent_color = Color(0.76, 0.44, 0.98, 1)
+max_hp = 115.0
+move_speed = 36.0
+contact_damage = 15.0
+gold_reward = 26
+has_front_shield = true
+is_boss = false

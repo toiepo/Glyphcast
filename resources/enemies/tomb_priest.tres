@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="EnemyData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/enemy_data.gd" id="1_enemy"]
+
+[resource]
+script = ExtResource("1_enemy")
+id = &"tomb_priest"
+display_name = "Thiên La Tế Tự"
+archetype = 6
+box_size = Vector2(34, 42)
+body_color = Color(0.32, 0.24, 0.14, 1)
+accent_color = Color(0.961, 0.620, 0.043, 1)
+max_hp = 680.0
+move_speed = 38.0
+contact_damage = 24.0
+gold_reward = 190
+has_front_shield = false
+is_boss = true

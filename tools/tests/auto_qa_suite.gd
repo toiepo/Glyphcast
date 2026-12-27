@@ -1,11 +1,21 @@
 extends Node
 
 const _Prog := preload("res://scripts/data/progression_service.gd")
+const _Meta := preload("res://scripts/data/lobby_meta_service.gd")
 const _Quest := preload("res://scripts/data/quest_service.gd")
 const _QCat := preload("res://scripts/data/quest_catalog.gd")
 const _Equip := preload("res://scripts/data/equipment_service.gd")
 const _EqCat := preload("res://scripts/data/equipment_catalog.gd")
 const _MapLib := preload("res://scripts/data/map_layout_library.gd")
+const _Chap := preload("res://scripts/data/chapter_catalog.gd")
+const _ModalForge := preload("res://scripts/lobby/modal_forge.gd")
+const _ModalShop := preload("res://scripts/lobby/modal_shop.gd")
+const _ModalProfile := preload("res://scripts/lobby/modal_profile.gd")
+const _ModalQuests := preload("res://scripts/lobby/modal_quests.gd")
+const _ModalMail := preload("res://scripts/lobby/modal_mail.gd")
+const _ModalEvents := preload("res://scripts/lobby/modal_events.gd")
+const _ModalSettings := preload("res://scripts/lobby/modal_settings.gd")
+const _ModalSummon := preload("res://scripts/lobby/modal_summon.gd")
 const _Cache := preload("res://scripts/vfx/procedural_sprite_cache.gd")
 const _ArenaObs := preload("res://scripts/combat/arena_obstacles.gd")
 const _Loot := preload("res://scripts/entities/loot_drop.gd")
@@ -193,6 +203,7 @@ func _run_all() -> void:
 	await _suite_4_bosses_loot_obstacles_and_story()
 	await _suite_5_ui_layout_modals_pause_and_endless()
 	await _suite_6_v4_orbs_combo_attacks_biomes_and_bgm()
+	await _suite_7_chapters_bosses_rules_and_forge()
 
 	_restore_save()
 
@@ -534,8 +545,8 @@ func _suite_3_combat_sync_skills_and_passives() -> void:
 	# --- R5: EnemyBase melee windup (no frame-0 instant contact damage) ---
 	_clear_combat(cc)
 	GameState.select_hero(&"runebreaker")
-	cc.player.reset_player(Vector2(180, 135))
-	var melee_gob := _spawn_enemy(cc, "res://resources/enemies/goblin_swarmer.tres", Vector2(190, 135), 10.0)
+	cc.player.reset_player(Vector2(180, 224))
+	var melee_gob := _spawn_enemy(cc, "res://resources/enemies/goblin_swarmer.tres", Vector2(190, 224), 10.0)
 	var hp_p0: float = cc.player.hp
 	await get_tree().physics_frame
 	await get_tree().physics_frame
@@ -547,9 +558,9 @@ func _suite_3_combat_sync_skills_and_passives() -> void:
 	# --- 3A: MAGE (Runebreaker) + R5 Timing Sync on cinder_meteor ---
 	_clear_combat(cc)
 	GameState.select_hero(&"runebreaker")
-	cc.player.reset_player(Vector2(180, 135))
-	var rb_gob := _spawn_enemy(cc, "res://resources/enemies/goblin_swarmer.tres", Vector2(215, 135), 25.0)
-	var rb_sh := _spawn_enemy(cc, "res://resources/enemies/ironbound_shielder.tres", Vector2(235, 135), 10.0)
+	cc.player.reset_player(Vector2(180, 224))
+	var rb_gob := _spawn_enemy(cc, "res://resources/enemies/goblin_swarmer.tres", Vector2(215, 224), 25.0)
+	var rb_sh := _spawn_enemy(cc, "res://resources/enemies/ironbound_shielder.tres", Vector2(235, 224), 10.0)
 	await get_tree().process_frame
 
 	cc.player.spend_mana(50.0)
@@ -601,9 +612,9 @@ func _suite_3_combat_sync_skills_and_passives() -> void:
 	# --- 3B: PALADIN (Iron Paladin) + R5 Timing Sync on titan_breaker ---
 	_clear_combat(cc)
 	GameState.select_hero(&"iron_paladin")
-	cc.player.reset_player(Vector2(180, 135))
-	var ip_gob := _spawn_enemy(cc, "res://resources/enemies/goblin_swarmer.tres", Vector2(210, 135), 25.0)
-	var ip_sh := _spawn_enemy(cc, "res://resources/enemies/ironbound_shielder.tres", Vector2(222, 135), 10.0)
+	cc.player.reset_player(Vector2(180, 224))
+	var ip_gob := _spawn_enemy(cc, "res://resources/enemies/goblin_swarmer.tres", Vector2(210, 224), 25.0)
+	var ip_sh := _spawn_enemy(cc, "res://resources/enemies/ironbound_shielder.tres", Vector2(222, 224), 10.0)
 	await get_tree().process_frame
 
 	var ip_hp0: float = cc.player.hp
@@ -611,7 +622,7 @@ func _suite_3_combat_sync_skills_and_passives() -> void:
 	var ip_taken: float = ip_hp0 - cc.player.hp
 	_assert(absf(ip_taken - 88.0) < 1.0, "Iron Paladin passive reduces melee dmg by 12%% (got %.1f)" % ip_taken)
 
-	cc.player.reset_player(Vector2(180, 135))
+	cc.player.reset_player(Vector2(180, 224))
 	var ab_sk: SkillData = GameState.all_skills[&"aegis_bash"]
 	cc.skill_executor.execute_skill(ab_sk, &"normal")
 	_assert(cc.player.is_parrying(), "aegis_bash opens parry window")
@@ -646,8 +657,8 @@ func _suite_3_combat_sync_skills_and_passives() -> void:
 	# --- 3C: ASSASSIN (Frost Stalker) ---
 	_clear_combat(cc)
 	GameState.select_hero(&"frost_stalker")
-	cc.player.reset_player(Vector2(180, 135))
-	var fs_gob := _spawn_enemy(cc, "res://resources/enemies/goblin_swarmer.tres", Vector2(215, 135), 25.0)
+	cc.player.reset_player(Vector2(180, 224))
+	var fs_gob := _spawn_enemy(cc, "res://resources/enemies/goblin_swarmer.tres", Vector2(215, 224), 25.0)
 	await get_tree().process_frame
 
 	var fn_sk: SkillData = GameState.all_skills[&"frost_nova"]
@@ -672,9 +683,9 @@ func _suite_3_combat_sync_skills_and_passives() -> void:
 	_assert(cc.player.global_position.distance_to(sb_pos0) > 15.0, "shadow_blink dashes player")
 	_assert(blink_gob.hp < blink_gob.max_hp, "shadow_blink ice decoy exploded and damaged enemy")
 
-	cc.player.reset_player(Vector2(200, 135))
+	cc.player.reset_player(Vector2(200, 224))
 	cc.player.hp = cc.player.max_hp * 0.5
-	var fz1 := _spawn_enemy(cc, "res://resources/enemies/goblin_swarmer.tres", Vector2(215, 135), 25.0)
+	var fz1 := _spawn_enemy(cc, "res://resources/enemies/goblin_swarmer.tres", Vector2(215, 224), 25.0)
 	fz1.status.apply_frozen(3.0)
 	var hp_bl0: float = cc.player.hp
 	var bf_sk: SkillData = GameState.all_skills[&"blizzard_flurry"]
@@ -691,9 +702,9 @@ func _suite_3_combat_sync_skills_and_passives() -> void:
 	# --- 3D: SWORDMASTER (Lãng Kiếm Khách) + R5 Timing Sync on heaven_cleave ---
 	_clear_combat(cc)
 	GameState.select_hero(&"sword_master")
-	cc.player.reset_player(Vector2(180, 135))
-	var sm_gob := _spawn_enemy(cc, "res://resources/enemies/goblin_swarmer.tres", Vector2(215, 135), 35.0)
-	var sm_sh := _spawn_enemy(cc, "res://resources/enemies/ironbound_shielder.tres", Vector2(235, 135), 15.0)
+	cc.player.reset_player(Vector2(180, 224))
+	var sm_gob := _spawn_enemy(cc, "res://resources/enemies/goblin_swarmer.tres", Vector2(215, 224), 35.0)
+	var sm_sh := _spawn_enemy(cc, "res://resources/enemies/ironbound_shielder.tres", Vector2(235, 224), 15.0)
 	await get_tree().process_frame
 
 	var cp_sk: SkillData = GameState.all_skills[&"crescent_parry"]
@@ -731,9 +742,9 @@ func _suite_3_combat_sync_skills_and_passives() -> void:
 	# --- 3E: RANGER (Sylvan Ranger) + R5 Timing Sync on emerald_arrow_rain ---
 	_clear_combat(cc)
 	GameState.select_hero(&"sylvan_ranger")
-	cc.player.reset_player(Vector2(180, 135))
-	var sr_gob := _spawn_enemy(cc, "res://resources/enemies/goblin_swarmer.tres", Vector2(280, 135), 35.0)
-	var sr_sh := _spawn_enemy(cc, "res://resources/enemies/ironbound_shielder.tres", Vector2(290, 135), 15.0)
+	cc.player.reset_player(Vector2(180, 224))
+	var sr_gob := _spawn_enemy(cc, "res://resources/enemies/goblin_swarmer.tres", Vector2(280, 224), 35.0)
+	var sr_sh := _spawn_enemy(cc, "res://resources/enemies/ironbound_shielder.tres", Vector2(290, 224), 15.0)
 	await get_tree().process_frame
 
 	var ts_sk: SkillData = GameState.all_skills[&"thorn_snare"]
@@ -785,12 +796,21 @@ func _suite_4_bosses_loot_obstacles_and_story() -> void:
 	cc.wave_spawner.set_process(false)
 	await get_tree().process_frame
 
+	# Side-Scroller Player Gravity, Jump & Double-Jump check
+	cc.player.reset_player(Vector2(140.0, 224.0))
+	_assert(cc.player.is_grounded and cc.player.jumps_left == 2, "SideScroller: player spawns grounded with 2 jumps")
+	_assert(cc.player.try_jump() and cc.player._vy < 0.0 and cc.player.jumps_left == 1, "SideScroller: jump 1 launches upward (jumps_left=1)")
+	_assert(cc.player.try_jump() and cc.player._vy < 0.0 and cc.player.jumps_left == 0, "SideScroller: double jump launches upward (jumps_left=0)")
+	_assert(not cc.player.try_jump(), "SideScroller: third midair jump blocked")
+	cc.player.reset_player(Vector2(140.0, 224.0))
+
 	# 4A. BossWarden + Guaranteed LootDrop outside obstacles
 	var wd := load("res://resources/enemies/iron_warden.tres") as EnemyData
 	var warden := BossWarden.new()
 	cc.enemies_root.add_child(warden)
 	warden.arena_bounds = cc.arena_renderer.arena_bounds
 	warden.setup(wd, 1.0, Vector2(300, 135), cc.projectiles_root, cc.vfx_root)
+	_assert(warden._base_scale >= 0.50, "SideScroller: BossWarden scaled to giant size (%.2f)" % warden._base_scale)
 	_assert(cc.boss_intro != null and cc.boss_intro.visible, "BossIntroPopup opens for Iron Warden")
 	_assert(cc.boss_intro._portrait_tex != null, "BossIntroPopup loads Iron Warden portrait")
 	cc.boss_intro.close_now()
@@ -834,6 +854,7 @@ func _suite_4_bosses_loot_obstacles_and_story() -> void:
 	cc.enemies_root.add_child(lich)
 	lich.arena_bounds = cc.arena_renderer.arena_bounds
 	lich.setup(ld_res, 1.0, Vector2(240, 100), cc.projectiles_root, cc.vfx_root)
+	_assert(lich._base_scale >= 0.50, "SideScroller: BossArchlich scaled to giant size (%.2f)" % lich._base_scale)
 	_assert(cc.boss_intro != null and cc.boss_intro.visible, "BossIntroPopup opens for Archlich Malakor")
 	cc.boss_intro.close_now()
 
@@ -856,8 +877,28 @@ func _suite_4_bosses_loot_obstacles_and_story() -> void:
 	_assert(lich._phase == BossArchlich.Phase.P3_TEMPEST, "BossArchlich enters Phase 3 Tempest")
 	lich.queue_free()
 
-	# 4C. R4 Obstacles: Projectile, Shuriken & Dash Clamp
+	# 4B-2. BossSwordSaint (Huyền Tịch — Phế Kiếm Tôn Giả)
+	var ss_res := load("res://resources/enemies/sword_saint.tres") as EnemyData
+	var saint := BossSwordSaint.new()
+	cc.enemies_root.add_child(saint)
+	saint.arena_bounds = cc.arena_renderer.arena_bounds
+	saint.setup(ss_res, 1.0, Vector2(390, 212), cc.projectiles_root, cc.vfx_root)
+	_assert(saint._base_scale >= 0.50 and saint._sprite != null and saint._sprite.sprite_frames != null, "BossSwordSaint loaded giant 4x4 sprite sheet")
+	if saint._sprite != null and saint._sprite.sprite_frames != null:
+		for anim_ss in [&"idle", &"walk", &"attack", &"cast"]:
+			_assert(saint._sprite.sprite_frames.has_animation(anim_ss) and saint._sprite.sprite_frames.get_frame_count(anim_ss) == 4, "BossSwordSaint has 4-frame '%s' animation" % String(anim_ss))
+	_assert(cc.boss_intro != null and cc.boss_intro.visible and cc.boss_intro._portrait_tex != null, "BossIntroPopup opens with portrait_sword_saint.png")
+	cc.boss_intro.close_now()
+	saint.hp = saint.max_hp * 0.45
+	var ss_proj_pre: int = cc.projectiles_root.get_child_count()
+	saint._tick_ai(0.05, cc.player, 1.0)
+	_assert(saint._phase2 and cc.projectiles_root.get_child_count() >= ss_proj_pre + 5, "BossSwordSaint Phase 2 triggers & fires 5 spirit swords")
+	saint.queue_free()
+
+	# 4C. R4 Obstacles: Explicitly load Stage 1 layout to test collision/raycast subsystem
 	var obs := cc.arena_obstacles as _ArenaObs
+	if obs != null:
+		obs.setup_layout(_MapLib.get_layout_for_stage(1, false, 1), cc.arena_renderer.arena_bounds)
 	_assert(obs != null and obs.get_obstacles().size() >= 8, "ArenaObstacles initialized with current stage obstacles")
 	var pillar_rect := Rect2()
 	for ob in obs.get_obstacles():
@@ -908,6 +949,8 @@ func _suite_4_bosses_loot_obstacles_and_story() -> void:
 	_assert(hw.is_attack_animating() and hw._sprite != null and hw._sprite.animation == &"attack" and hw._sprite.frame >= 1, "M2: EnemyHexWeaver _cast_ally_buff() triggers &'attack' strike playback")
 
 	hw.queue_free()
+	if obs != null:
+		obs.setup_layout({"obstacles": []}, cc.arena_renderer.arena_bounds)
 
 	# 4D. StoryData across all 5 heroes
 	var speakers: Dictionary = {}
@@ -954,11 +997,15 @@ func _suite_5_ui_layout_modals_pause_and_endless() -> void:
 	_assert(menu_inst.hall_world != null and menu_inst.hall_modals != null, "Sanctuary Hall world & modals initialized")
 	_assert(menu_inst.hall_world._pedestal_sprites.size() == 5, "HallWorld displays 5 hero pedestals")
 	var nl_test: Vector2 = menu_inst.hall_world.resolve_walk_pos(Vector2(100, 80))
-	_assert(not Rect2(0, 0, 198, 128).has_point(nl_test), "Hall north-left wall blocks movement (%s)" % str(nl_test))
+	_assert(not Rect2(0, 0, 192, 118).has_point(nl_test), "Hall north-left wall blocks movement (%s)" % str(nl_test))
 	var nr_test: Vector2 = menu_inst.hall_world.resolve_walk_pos(Vector2(380, 80))
-	_assert(not Rect2(282, 0, 198, 128).has_point(nr_test) and not Rect2(304, 0, 176, 208).has_point(nr_test), "Hall north-right wall blocks movement (%s)" % str(nr_test))
-	var shop_test: Vector2 = menu_inst.hall_world.resolve_walk_pos(Vector2(370, 170))
-	_assert(not Rect2(304, 138, 176, 70).has_point(shop_test), "Hall shop counter blocks movement (%s)" % str(shop_test))
+	_assert(not Rect2(288, 0, 26, 118).has_point(nr_test) and not Rect2(314, 0, 166, 142).has_point(nr_test), "Hall north-right wall & shop deck block movement (%s)" % str(nr_test))
+	var shop_test: Vector2 = menu_inst.hall_world.resolve_walk_pos(Vector2(370, 128))
+	_assert(not Rect2(314, 0, 166, 142).has_point(shop_test), "Hall shop counter blocks movement (%s)" % str(shop_test))
+	var forge_test: Vector2 = menu_inst.hall_world.resolve_walk_pos(Vector2(380, 200))
+	_assert(not Rect2(318, 176, 162, 94).has_point(forge_test), "Hall forge wing blocks movement (%s)" % str(forge_test))
+	var summon_test: Vector2 = menu_inst.hall_world.resolve_walk_pos(Vector2(124, 194))
+	_assert(not Rect2(100, 174, 48, 42).has_point(summon_test), "Hall summon altar blocks movement (%s)" % str(summon_test))
 	_assert(menu_inst.hall_world.resolve_walk_pos(Vector2(240, 114)).y <= 116.0, "Hall central stairs to portal remain walkable")
 	_assert(menu_inst.hall_world._player_sprite.scale.x >= 0.40, "Hall hero sprite uses proper proportioned scale")
 
@@ -973,13 +1020,19 @@ func _suite_5_ui_layout_modals_pause_and_endless() -> void:
 	_collect_ui_issues(menu_inst, vp_bounds, hall_issues)
 	_assert(hall_issues.is_empty(), "M3: MainMenu HUD readability & bounds clean (%s)" % ("; ".join(hall_issues) if not hall_issues.is_empty() else "ok"))
 
-	# Open all 5 modals + M3 readability/modulate/bounds checks
+	# Open all 11 modal entry points + M3 readability/modulate/bounds checks
 	var modal_checks := [
 		["Gate", func(): menu_inst.hall_modals.open_gate()],
 		["Heroes", func(): menu_inst.hall_modals.open_heroes()],
 		["Shop", func(): menu_inst.hall_modals.open_shop()],
 		["Quests", func(): menu_inst.hall_modals.open_quests()],
 		["Inventory", func(): menu_inst.hall_modals.open_inventory()],
+		["Forge", func(): menu_inst.hall_modals.open_forge()],
+		["Summon", func(): menu_inst.hall_modals.open_summon()],
+		["Profile", func(): menu_inst.hall_modals.open_profile()],
+		["Mail", func(): menu_inst.hall_modals.open_mail()],
+		["Events", func(): menu_inst.hall_modals.open_events()],
+		["Settings", func(): menu_inst.hall_modals.open_settings()],
 	]
 	for mc in modal_checks:
 		var m_name: String = String(mc[0])
@@ -991,6 +1044,24 @@ func _suite_5_ui_layout_modals_pause_and_endless() -> void:
 		_assert(m_issues.is_empty(), "M3: %s modal readability/modulate/bounds clean (%s)" % [m_name, "; ".join(m_issues) if not m_issues.is_empty() else "ok"])
 
 	menu_inst.hall_modals.close_all(); _assert(not menu_inst.hall_modals.is_any_open(), "All Hall modals close cleanly")
+
+	# LobbyMetaService: Gems, Stamina, Mail, Check-In, Giftcode & Hero Star-Up
+	_delete_save_file()
+	_assert(_Meta.get_gems() == 350 and _Meta.get_stamina() == 10 and _Meta.get_tickets() == 2, "LobbyMeta: fresh save defaults (350 KC, 10/10 T, 2 tickets)")
+	_assert(_Meta.consume_stamina(1) and _Meta.get_stamina() == 9, "LobbyMeta: consume_stamina reduces stamina to 9/10")
+	_assert(_Meta.refill_stamina_with_gems(20) and _Meta.get_stamina() == 10 and _Meta.get_gems() == 330, "LobbyMeta: refill_stamina_with_gems restores 10/10 T (-20 KC)")
+	_assert(_Meta.has_unclaimed_mail() and _Meta.claim_mail("mail_welcome") and _Meta.is_mail_claimed("mail_welcome"), "LobbyMeta: claim_mail grants reward & marks claimed")
+	_assert(not _Meta.claim_mail("mail_welcome"), "LobbyMeta: duplicate claim_mail rejected")
+	_assert(_Meta.can_claim_checkin_today() and _Meta.claim_checkin_today() and _Meta.get_checkin_day() == 1, "LobbyMeta: 7-day check-in day 1 claimed")
+	_assert(not _Meta.can_claim_checkin_today(), "LobbyMeta: check-in blocked same day")
+	var gc_ok: Dictionary = _Meta.redeem_giftcode("GLYPH2026")
+	var gc_dup: Dictionary = _Meta.redeem_giftcode("GLYPH2026")
+	_assert(bool(gc_ok["ok"]) and not bool(gc_dup["ok"]), "LobbyMeta: giftcode GLYPH2026 succeeds once & rejects duplicate")
+	var hp_mult_pre: float = float(_Prog.get_hero_stat_mults(&"runebreaker")["hp_mult"])
+	_Meta.add_hero_shards(&"runebreaker", 10)
+	_assert(_Meta.can_star_up(&"runebreaker") and _Meta.star_up_hero(&"runebreaker") and _Meta.get_hero_stars(&"runebreaker") == 2, "LobbyMeta: star_up_hero upgrades runebreaker to 2 stars")
+	_assert(float(_Prog.get_hero_stat_mults(&"runebreaker")["hp_mult"]) > hp_mult_pre, "LobbyMeta: Star-Up boosts hero stat multiplier (+12%)")
+
 	menu_inst.queue_free()
 	await get_tree().process_frame
 
@@ -1161,4 +1232,276 @@ func _suite_6_v4_orbs_combo_attacks_biomes_and_bgm() -> void:
 	combat_inst.queue_free()
 	await get_tree().process_frame
 	await get_tree().process_frame
+
+	# --- 6B: Training Room (Phòng Tập) ---
+	_delete_save_file()
+	var saved_hid_before: String = String(SaveManager.data.get("selected_hero_id", "runebreaker"))
+	var gold_before_tr: int = GameState.gold
+	GameState.start_in_training = true
+	GameState.training_hero_id = &"sylvan_ranger"
+	var tr_inst := combat_scene.instantiate()
+	get_tree().root.add_child(tr_inst)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var tr_cc := tr_inst.get_node_or_null("CombatController") as CombatController
+	_assert(tr_cc != null and tr_cc.training_manager != null, "Training: TrainingArenaManager created")
+	_assert(GameState.get_selected_hero().id == &"sylvan_ranger", "Training: locked hero sylvan_ranger active in training")
+	_assert(not _Prog.is_hero_unlocked(&"sylvan_ranger"), "Training: locked hero sylvan_ranger NOT unlocked in SaveManager")
+	_assert(GameState.get_combat_skills().size() == 5, "Training: all 5 skills (incl. hidden) available for sylvan_ranger")
+	var wave_lbl := tr_inst.get_node_or_null("HudLayer/Hud/SubBar/WaveLabel") as Label
+	_assert(wave_lbl != null and wave_lbl.text == "PHÒNG TẬP", "Training: HUD wave label displays PHÒNG TẬP")
+
+	var tr_issues: Array[String] = []
+	_collect_ui_issues(tr_cc.training_manager, Rect2(-1.0, -1.0, 482.0, 272.0), tr_issues)
+	_assert(tr_issues.is_empty(), "Training: overlay readability & bounds clean (%s)" % ("; ".join(tr_issues) if not tr_issues.is_empty() else "ok"))
+
+	var dummies: Array = []
+	var shielded_d: Node = null
+	for ch in tr_cc.enemies_root.get_children():
+		if ch.get_script() != null and ch is TrainingDummy:
+			dummies.append(ch)
+			if bool(ch.get("is_shielded_dummy")):
+				shielded_d = ch
+	_assert(dummies.size() == 3 and shielded_d != null, "Training: 3 TrainingDummy nodes spawned (1 shielded)")
+
+	# Switch hero inside training without mutating SaveManager
+	tr_cc.training_manager.select_hero(&"sword_master")
+	_assert(GameState.get_selected_hero().id == &"sword_master", "Training: select_hero switched to locked sword_master")
+	_assert(GameState.get_combat_skills().size() == 5, "Training: all 5 skills available for sword_master")
+	_assert(String(SaveManager.data.get("selected_hero_id", "")) == saved_hid_before, "Training: SaveManager selected_hero_id unchanged")
+
+	# Damage, lethal refill (never dies / never grants gold), and Parry orb spawn
+	var d0 := dummies[0] as TrainingDummy
+	d0.take_damage(250.0, true, false)
+	_assert(tr_cc.training_manager.total_dmg >= 250.0, "Training: dummy damage tracked in total_dmg")
+	d0.take_damage(999999.0, true, false)
+	_assert(is_instance_valid(d0) and not d0.is_dead and d0.hp == d0.max_hp, "Training: lethal damage refills dummy HP instead of dying")
+	_assert(GameState.gold == gold_before_tr, "Training: damaging dummy awards 0 gold")
+	var proj_pre: int = tr_cc.projectiles_root.get_child_count()
+	(shielded_d as TrainingDummy).fire_parry_orb(tr_cc.player.global_position)
+	_assert(tr_cc.projectiles_root.get_child_count() == proj_pre + 1, "Training: fire_parry_orb spawns hostile projectile")
+
+	# Clean exit resets training flags (avoid scene swap inside QA runner)
+	GameState.start_in_training = false
+	GameState.training_hero_id = &""
+	_assert(not GameState.start_in_training and GameState.training_hero_id.is_empty(), "Training: flags cleared cleanly")
+	tr_inst.queue_free()
+	await get_tree().process_frame
+	await get_tree().process_frame
 	print("  Suite 6 done (running total PASS=%d FAIL=%d)" % [_passed, _failed])
+
+
+# --- SUITE 7: 4 Chapters Data, 3 New Bosses, StageRuleController & ModalForge ---
+func _suite_7_chapters_bosses_rules_and_forge() -> void:
+	print("\n[Suite 7] 4 Chapters, 3 New Bosses, Live Stage Rules & ModalForge")
+	_delete_save_file()
+	var chapters := _Chap.get_chapters()
+	_assert(chapters.size() == 4, "ChapterCatalog loads exactly 4 chapters, got %d" % chapters.size())
+	var seen_acc: Dictionary = {}; var seen_th: Dictionary = {}; var seen_rl: Dictionary = {}; var seen_bs: Dictionary = {}; var seen_gl: Dictionary = {}
+	for ch in chapters:
+		seen_acc[String(ch.get("accent_color", ""))] = true
+		seen_th[String(ch.get("parallax_theme", ""))] = true
+		seen_rl[String(ch.get("stage_rule_id", ""))] = true
+		seen_bs[String(ch.get("boss_id", ""))] = true
+		seen_gl[String(ch.get("reward_glyph_id", ""))] = true
+	_assert(seen_acc.size() == 4, "4 distinct chapter accent colors")
+	_assert(seen_th.size() == 4, "4 distinct parallax themes")
+	_assert(seen_rl.size() == 4, "4 distinct stage rules")
+	_assert(seen_bs.size() == 4, "4 distinct chapter bosses")
+	_assert(seen_gl.size() == 4, "4 distinct reward glyphs")
+
+	# Instantiate & verify 3 new chapter bosses (Phase 2 dialogue + Cổ Ấn unlock)
+	var combat_scene := load("res://scenes/main/combat_scene.tscn") as PackedScene
+	var ci := combat_scene.instantiate()
+	get_tree().root.add_child(ci)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var cc := ci.get_node_or_null("CombatController") as CombatController
+	_assert(cc != null and cc.stage_rules != null, "CombatController mounts StageRuleController")
+
+	var boss_specs := [
+		["res://resources/enemies/bone_fox.tres", BossBoneFox, "glyph_phantom_step", "Đừng chạm vào mộ của người..."],
+		["res://resources/enemies/tomb_priest.tres", BossTombPriest, "glyph_seal_suppress", "Ngươi mở phong ấn, tức là hủy cả cõi này!"],
+		["res://resources/enemies/crimson_thunder.tres", BossCrimsonThunder, "glyph_thunder_word", "Thiên đạo không dung, ta tự lập đạo!"],
+	]
+	for spec in boss_specs:
+		var last_quote := [""]
+		var cb := func(txt: String, _acc: Color): last_quote[0] = txt
+		EventBus.boss_dialogue_changed.connect(cb)
+		var ed := load(String(spec[0])) as EnemyData
+		var b: EnemyBase = (spec[1] as GDScript).new()
+		cc.enemies_root.add_child(b)
+		b.setup(ed, 1.0, Vector2(360.0, 200.0), cc.projectiles_root, cc.vfx_root)
+		b.hp = b.max_hp * 0.45
+		b._tick_ai(0.05, cc.player, 1.0)
+		_assert(last_quote[0] == String(spec[3]), "Boss %s emits Phase 2 quote: %s" % [ed.display_name, last_quote[0]])
+		b.take_damage(b.max_hp + 50.0, true, false)
+		_assert(_Chap.is_glyph_unlocked(String(spec[2])), "Defeating %s unlocks glyph %s" % [ed.display_name, String(spec[2])])
+		EventBus.boss_dialogue_changed.disconnect(cb)
+
+	# Verify StageRuleController configures all 4 rules & 4 parallax themes
+	for pair in [[1, "poison_mist", "bamboo_mist"], [2, "sword_rebound", "sword_ruins"], [5, "glyph_platforms", "ancient_tomb"], [10, "heaven_lightning", "blood_moon_peak"]]:
+		cc.stage_rules.configure_for_stage(int(pair[0]), false)
+		_assert(cc.stage_rules.active and cc.stage_rules.rule_id == String(pair[1]), "Stage %d activates rule %s" % [int(pair[0]), String(pair[1])])
+		var ch_cfg := _Chap.get_chapter_for_stage(int(pair[0]))
+		cc.arena_renderer.set_theme(String(ch_cfg["parallax_theme"]), _Chap.get_accent_color(ch_cfg))
+		_assert(cc.arena_renderer.parallax_theme == String(pair[2]), "Stage %d sets theme %s" % [int(pair[0]), String(pair[2])])
+
+	# Verify ModalForge all 3 tabs pass UI audit cleanly
+	var forge := _ModalForge.new()
+	ci.get_node("ModalLayer").add_child(forge)
+	forge.open_view(0)
+	await get_tree().process_frame
+	for ti in range(3):
+		forge.select_tab(ti)
+		await get_tree().process_frame
+		var f_issues: Array[String] = []
+		_collect_ui_issues(forge, Rect2(-1.0, -1.0, 482.0, 272.0), f_issues)
+		_assert(f_issues.is_empty(), "ModalForge tab %d UI clean (%s)" % [ti, "; ".join(f_issues) if not f_issues.is_empty() else "ok"])
+	forge.queue_free()
+
+	# Verify redesigned 3-tab ModalShop UI audit & buying Forge Stones pack
+	var shop := _ModalShop.new()
+	ci.get_node("ModalLayer").add_child(shop)
+	shop.open_view()
+	await get_tree().process_frame
+	for si in range(3):
+		shop.select_tab(si)
+		await get_tree().process_frame
+		var s_issues: Array[String] = []
+		_collect_ui_issues(shop, Rect2(-1.0, -1.0, 482.0, 272.0), s_issues)
+		_assert(s_issues.is_empty(), "ModalShop tab %d UI clean (%s)" % [si, "; ".join(s_issues) if not s_issues.is_empty() else "ok"])
+	shop.select_tab(0)
+	GameState.add_gold(500)
+	var gold0: int = GameState.gold
+	var st0: int = _Chap.get_forge_stones()
+	shop._sel_idx = 2 # forge_pack (300 V -> +5 Đá Rèn)
+	shop._buy_selected_featured()
+	_assert(GameState.gold == gold0 - 300, "ModalShop forge_pack deducts 300 gold")
+	_assert(_Chap.get_forge_stones() == st0 + 5, "ModalShop forge_pack grants +5 forge stones")
+	_assert(_Meta.get_shop_bought("forge_pack") == 1, "ModalShop increments shop_bought count")
+	SaveManager.data["gems"] = 100
+	_assert(_Meta.reset_shop_stock_with_gems(20), "reset_shop_stock_with_gems succeeds")
+	_assert(_Meta.get_shop_bought("forge_pack") == 0 and _Meta.get_gems() == 80, "reset_shop_stock_with_gems clears stock and deducts 20 KC")
+	shop.queue_free()
+
+	# Verify LobbyMetaService new fields & APIs
+	_assert(_Meta.set_player_name("Đạo Hữu"), "set_player_name saves valid name")
+	_assert(_Meta.get_player_name() == "Đạo Hữu", "get_player_name returns saved name")
+	_Meta.claim_all_mails()
+	_assert(_Meta.delete_claimed_mails() >= 1, "delete_claimed_mails deletes claimed mails")
+	SaveManager.data["max_unlocked_stage"] = 2
+	_assert(_Meta.can_claim_milestone(0), "Chapter I milestone claimable when max_unlocked_stage >= 2")
+	_assert(_Meta.claim_milestone(0), "claim_milestone grants rewards")
+	_assert(_Meta.is_milestone_claimed(0), "milestone 0 marked claimed")
+
+	# Verify all upgraded Dark Glass modals pass UI audit across tabs
+	var ml := ci.get_node("ModalLayer")
+	var modal_checks := [
+		["ModalProfile", _ModalProfile.new(), 1],
+		["ModalQuests", _ModalQuests.new(), 3],
+		["ModalMail", _ModalMail.new(), 1],
+		["ModalEvents", _ModalEvents.new(), 2],
+		["ModalSettings", _ModalSettings.new(), 1],
+		["ModalSummon", _ModalSummon.new(), 2],
+	]
+	for mc in modal_checks:
+		var m_node := mc[1] as Control
+		ml.add_child(m_node)
+		m_node.call("open_view")
+		await get_tree().process_frame
+		for ti in range(int(mc[2])):
+			if int(mc[2]) > 1:
+				m_node.call("select_tab", ti)
+				await get_tree().process_frame
+			var m_issues: Array[String] = []
+			_collect_ui_issues(m_node, Rect2(-1.0, -1.0, 482.0, 272.0), m_issues)
+			_assert(m_issues.is_empty(), "%s tab %d UI clean (%s)" % [String(mc[0]), ti, "; ".join(m_issues) if not m_issues.is_empty() else "ok"])
+		m_node.queue_free()
+
+	ci.queue_free()
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	# Verify Forge proximity trigger & ModalForge opens from HallModals
+	var menu_sc := load("res://scenes/main/main_menu.tscn") as PackedScene
+	var menu_i := menu_sc.instantiate()
+	get_tree().root.add_child(menu_i)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	menu_i.hall_world._player_pos = Vector2(305.0, 200.0)
+	menu_i.hall_world._update_proximity()
+	_assert(menu_i.hall_world.get_current_zone() == &"forge", "Walking beside Forge edge triggers 'forge' zone (got '%s')" % String(menu_i.hall_world.get_current_zone()))
+	menu_i.hall_modals.open_forge()
+	await get_tree().process_frame
+	_assert(menu_i.hall_modals.is_any_open() and menu_i.hall_modals._forge_modal.visible, "hall_modals.open_forge() displays dedicated ModalForge")
+	menu_i.hall_modals.close_all()
+	menu_i.queue_free()
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	# Verify Chapter 1 data-driven JSON, ToxicMistHazard FSM, EnemyHoAnh, EnemyMoBinh & BossBoneFox 4x4 sheets
+	_assert(FileAccess.file_exists("res://resources/chapters/stage_01_bi_ngan_lam.json"), "stage_01_bi_ngan_lam.json exists")
+	var st1_p: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://resources/chapters/stage_01_bi_ngan_lam.json"))
+	_assert(typeof(st1_p) == TYPE_DICTIONARY and (st1_p as Dictionary).has("toxic_mist") and (st1_p as Dictionary).has("boss"), "stage_01_bi_ngan_lam.json parses toxic_mist & boss")
+
+	var ci2 := combat_scene.instantiate()
+	get_tree().root.add_child(ci2)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var cc2 := ci2.get_node_or_null("CombatController") as CombatController
+	cc2.stage_rules.configure_for_stage(1, false)
+	var mist := cc2.stage_rules.get_mist_hazard()
+	_assert(mist != null and mist.active, "Stage 1 mounts active ToxicMistHazard")
+	mist.trigger_now()
+	_assert(mist.get_state() == ToxicMistHazard.State.WARNING, "ToxicMistHazard trigger_now enters WARNING")
+	mist.set_interval(11.0)
+	_assert(is_equal_approx(mist.interval_sec, 11.0), "ToxicMistHazard set_interval(11.0) updates interval")
+
+	var ha_d := load("res://resources/enemies/ho_anh_tieu_yeu.tres") as EnemyData
+	var ha := EnemyHoAnh.new()
+	cc2.enemies_root.add_child(ha)
+	ha.setup(ha_d, 1.0, Vector2(220.0, 220.0), cc2.projectiles_root, cc2.vfx_root)
+	_assert(ha._sprite != null and ha._sprite.sprite_frames != null and ha._sprite.sprite_frames.has_animation(&"attack"), "EnemyHoAnh loads 4x4 sprite sheet")
+	ha.enter_state(EnemyHoAnh.State.LUNGE_ATTACK)
+	cc2.player.global_position = Vector2(236.0, 220.0)
+	cc2.player.activate_parry_window(0.5, 40.0, 20.0)
+	ha._check_lunge_hit(cc2.player)
+	_assert(ha.get_fsm_state() == EnemyHoAnh.State.HURT, "EnemyHoAnh parried lunge transitions to HURT stagger")
+	ha.queue_free()
+
+	var mb_d := load("res://resources/enemies/mo_binh_khien_go.tres") as EnemyData
+	var mb := EnemyMoBinh.new()
+	cc2.enemies_root.add_child(mb)
+	mb.setup(mb_d, 1.0, Vector2(260.0, 220.0), cc2.projectiles_root, cc2.vfx_root)
+	_assert(mb._sprite != null and mb._sprite.sprite_frames != null and mb._sprite.sprite_frames.has_animation(&"hurt"), "EnemyMoBinh loads 4x4 sprite sheet")
+	mb._facing = -1.0
+	cc2.player.global_position = Vector2(220.0, 220.0) # in front of MoBinh
+	var hp_pre: float = mb.hp
+	mb.take_damage(20.0, false, true)
+	_assert(mb.shield_durability == 85.0 and mb.hp > hp_pre - 10.0, "EnemyMoBinh frontal guard reduces basic damage & drains 15 shield")
+	cc2.player.global_position = Vector2(300.0, 220.0) # behind MoBinh (backstab)
+	var hp_b0: float = mb.hp
+	mb.take_damage(20.0, false, true)
+	_assert(mb.hp <= hp_b0 - 20.0, "EnemyMoBinh backstab bypasses wooden shield")
+	mb.shield_durability = 10.0
+	cc2.player.global_position = Vector2(220.0, 220.0)
+	mb.take_damage(20.0, true, false)
+	_assert(mb.get_fsm_state() == EnemyMoBinh.State.GUARD_BROKEN, "EnemyMoBinh shield break enters GUARD_BROKEN")
+	mb.queue_free()
+
+	var bf_d := load("res://resources/enemies/bone_fox.tres") as EnemyData
+	var bf := BossBoneFox.new()
+	cc2.enemies_root.add_child(bf)
+	bf.setup(bf_d, 1.0, Vector2(340.0, 210.0), cc2.projectiles_root, cc2.vfx_root)
+	_assert(bf._sprite != null and bf._sprite.sprite_frames != null and bf._sprite.sprite_frames.has_animation(&"cast"), "BossBoneFox loads 4x4 sprite sheet")
+	bf.queue_free()
+
+	cc2.wave_spawner.clear_all_enemies()
+	cc2.sync_scheduler.cancel_all()
+	for ch in cc2.enemies_root.get_children(): ch.free()
+	for ch in cc2.projectiles_root.get_children(): ch.free()
+	ci2.free()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	print("  Suite 7 done (running total PASS=%d FAIL=%d)" % [_passed, _failed])

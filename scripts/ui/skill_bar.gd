@@ -4,26 +4,30 @@ extends Control
 const _Drawer := preload("res://scripts/ui/skill_bar_drawer.gd")
 
 signal attack_hold_changed(is_held: bool)
+signal jump_requested
 
-const CAST_RADIUS: float = 29.0
-const SKILL_RADIUS: float = 17.5
-const HIDDEN_SKILL_CENTER := Vector2(446.0, 102.0)
-const HIDDEN_SKILL_RADIUS: float = 15.0
+const CAST_RADIUS: float = 20.0
+const SKILL_RADIUS: float = 12.5
+const JUMP_CENTER := Vector2(456.0, 200.0)
+const JUMP_RADIUS: float = 14.5
+const HIDDEN_SKILL_CENTER := Vector2(408.0, 218.0)
+const HIDDEN_SKILL_RADIUS: float = 12.5
 
 var input_enabled: bool = true
 var _skills: Array[SkillData] = []
-var _cast_center: Vector2 = Vector2(426.0, 214.0)
+var _cast_center: Vector2 = Vector2(442.0, 240.0)
 var _skill_centers: Array[Vector2] = [
-	Vector2(360.0, 232.0),
-	Vector2(366.0, 188.0),
-	Vector2(394.0, 152.0),
-	Vector2(438.0, 146.0),
+	Vector2(324.0, 248.0),
+	Vector2(352.0, 248.0),
+	Vector2(380.0, 248.0),
+	Vector2(408.0, 248.0),
 ]
 var _cooldowns: Dictionary = {}
 var _cooldown_totals: Dictionary = {}
 var _current_mana: float = 100.0
 var _attack_touch_id: int = -1
 var _pressed_skill_idx: int = -1
+var _jump_pressed: bool = false
 var _pulse_time: float = 0.0
 
 
@@ -77,8 +81,16 @@ func is_skill_ready(skill: SkillData) -> bool:
 		return false
 	if float(_cooldowns.get(skill.id, 0.0)) > 0.0:
 		return false
+	if GameState.start_in_training and GameState.training_zero_cd:
+		return true
 	var free_mana: bool = GameState.is_overcharge_active() and skill.id == &"cinder_meteor" and float(GameState.perk_mods.get("overcharge_free_mana", 0.0)) > 0.0
 	return free_mana or _current_mana >= skill.mana_cost
+
+
+func clear_cooldowns() -> void:
+	_cooldowns.clear()
+	_cooldown_totals.clear()
+	queue_redraw()
 
 
 func force_release_attack() -> void:
@@ -132,6 +144,11 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		var t := event as InputEventScreenTouch
 		if t.pressed:
+			if t.position.distance_to(JUMP_CENTER) <= JUMP_RADIUS + 5.0:
+				_jump_pressed = true
+				jump_requested.emit()
+				queue_redraw()
+				return
 			if t.position.distance_to(_cast_center) <= CAST_RADIUS + 6.0:
 				_attack_touch_id = t.index
 				attack_hold_changed.emit(true)
@@ -148,8 +165,9 @@ func _input(event: InputEvent) -> void:
 				_attack_touch_id = -1
 				attack_hold_changed.emit(false)
 				queue_redraw()
-			elif _pressed_skill_idx != -1:
+			elif _pressed_skill_idx != -1 or _jump_pressed:
 				_pressed_skill_idx = -1
+				_jump_pressed = false
 				queue_redraw()
 	elif event is InputEventKey:
 		var k := event as InputEventKey
@@ -180,3 +198,4 @@ func _draw() -> void:
 		_Drawer.draw_skill_slot(self, s, c, r, cd_rem, cd_total, ready, over_cinder, i == 4, _pulse_time, tex)
 
 	_Drawer.draw_cast_button(self, _cast_center, CAST_RADIUS, _attack_touch_id != -1, _pulse_time)
+	_Drawer.draw_jump_button(self, JUMP_CENTER, JUMP_RADIUS, _jump_pressed)

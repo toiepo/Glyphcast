@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="EnemyData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/enemy_data.gd" id="1_enemy"]
+
+[resource]
+script = ExtResource("1_enemy")
+id = &"crimson_thunder"
+display_name = "Xích Lôi Tôn Chủ"
+archetype = 5
+box_size = Vector2(44, 48)
+body_color = Color(0.45, 0.12, 0.14, 1)
+accent_color = Color(0.937, 0.267, 0.267, 1)
+max_hp = 920.0
+move_speed = 42.0
+contact_damage = 28.0
+gold_reward = 280
+has_front_shield = false
+is_boss = true

@@ -1,0 +1,72 @@
+{
+  "stage_id": 1,
+  "chapter_name": "CHƯƠNG I • BỈ NGẠN LÂM",
+  "accent_color": "#8B5CF6",
+  "parallax_theme": "bamboo_mist",
+  "arena_tiers": {
+    "tier_0_ground_y": 232.0,
+    "tier_1_platforms": [
+      { "x": 58.0, "y": 174.0, "w": 108.0, "h": 9.0 },
+      { "x": 314.0, "y": 174.0, "w": 108.0, "h": 9.0 }
+    ],
+    "tier_2_platforms": [
+      { "x": 194.0, "y": 134.0, "w": 92.0, "h": 9.0 }
+    ]
+  },
+  "toxic_mist": {
+    "interval_sec": 15.0,
+    "phase2_interval_sec": 11.0,
+    "warning_sec": 2.0,
+    "duration_sec": 5.0,
+    "fade_out_sec": 0.5,
+    "tick_sec": 0.5,
+    "tick_hp_pct": 0.03,
+    "mist_height": 28.0
+  },
+  "waves": [
+    {
+      "id": "WAVE_1",
+      "trigger_mist": false,
+      "spawns": ["ho_anh_tieu_yeu", "ho_anh_tieu_yeu", "mo_binh_khien_go"]
+    },
+    {
+      "id": "WAVE_2",
+      "trigger_mist": true,
+      "spawns": ["hex_weaver", "hex_weaver", "ho_anh_tieu_yeu"]
+    },
+    {
+      "id": "BOSS",
+      "trigger_mist": false,
+      "spawns": ["boss_bone_fox"]
+    }
+  ],
+  "boss": {
+    "id": "boss_bone_fox",
+    "display_name": "Bạch Cốt Yêu Hồ",
+    "max_hp": 1600.0,
+    "phase2_hp_ratio": 0.5,
+    "pounce_telegraph_sec": 0.6,
+    "pounce_damage": 20.0,
+    "fire_fan_count": 3,
+    "fire_fan_damage": 14.0,
+    "claw_damage": 15.0,
+    "pillar_telegraph_sec": 1.0,
+    "pillar_duration_sec": 0.6,
+    "pillar_damage": 18.0,
+    "stagger_sec": 1.2,
+    "stagger_dmg_mult": 1.25,
+    "dialogues": {
+      "intro": "Kẻ xâm nhập rừng cổ... đều phải ở lại.",
+      "phase2": "Đừng chạm vào mộ của người...",
+      "defeat": "Chủ nhân... ta không giữ được nữa rồi..."
+    }
+  },
+  "first_clear_reward": {
+    "gold": 600,
+    "glyph_id": "glyph_phantom_step",
+    "glyph_name": "Ấn Huyễn Bộ",
+    "hero_shard_id": "sylvan_ranger",
+    "hero_shard_count": 10,
+    "unlock_stage": 2
+  }
+}

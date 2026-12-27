@@ -41,15 +41,28 @@ func _default_data() -> Dictionary:
 	var sig_levels := {}
 	var hidden_map := {}
 	var eq_gear := {}
+	var h_shards := {}
+	var h_stars := {}
 	for hid in HERO_DEFAULTS.keys():
 		h_levels[hid] = 1
 		h_xp[hid] = 0
 		sig_levels[hid] = 0
 		hidden_map[hid] = false
 		eq_gear[hid] = {"weapon": "", "armor": "", "accessory": ""}
+		h_shards[hid] = 0
+		h_stars[hid] = 1
 	return {
 		"schema_version": SCHEMA_VERSION,
 		"gold": 0,
+		"gems": 350,
+		"stamina": 10,
+		"stamina_max": 10,
+		"stamina_last_ts": 0,
+		"summon_tickets": 2,
+		"player_name": "Lãng Khách",
+		"player_title": "Kẻ Mang Ấn",
+		"joystick_mode": 0,
+		"show_damage_numbers": true,
 		"max_unlocked_stage": 1,
 		"endless_best_wave": 0,
 		"selected_hero_id": "runebreaker",
@@ -58,11 +71,16 @@ func _default_data() -> Dictionary:
 		"player_xp": 0,
 		"hero_levels": h_levels,
 		"hero_xp": h_xp,
+		"hero_shards": h_shards,
+		"hero_stars": h_stars,
 		"global_skill_levels": {"global_crit": 0, "global_cdr": 0, "global_greed": 0},
 		"signature_levels": sig_levels,
 		"hidden_skills_unlocked": hidden_map,
 		"sfx_muted": false,
 		"owned_items": [],
+		"unlocked_glyphs": [],
+		"equipped_glyphs": [],
+		"forge_stones": 48,
 		"revive_potions": 0,
 		"protection_charms": 0,
 		"stat_levels": {"hp": 0, "auto_dmg": 0, "skill_power": 0, "mana_regen": 0},
@@ -71,6 +89,13 @@ func _default_data() -> Dictionary:
 		"equipped_loadout": HERO_DEFAULTS["runebreaker"].duplicate(),
 		"quest_progress": {},
 		"claimed_quests": [],
+		"claimed_mails": [],
+		"deleted_mails": [],
+		"claimed_milestones": [],
+		"shop_bought": {},
+		"checkin_day": 0,
+		"checkin_last_date": "",
+		"redeemed_codes": [],
 		"inventory": [],
 		"equipped_gear": eq_gear,
 		"next_item_uid": 1,

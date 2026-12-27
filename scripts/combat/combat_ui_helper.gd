@@ -96,7 +96,19 @@ static func handle_boss_hp(cc: CombatController, boss_name: String, hp: float, v
 	if not vis or hp <= 0.0 or cc.boss_intro == null or shown_map.has(boss_name): return
 	var bkey := ""; var sub := ""; var quote := ""; var acc := Color(1.0, 0.35, 0.42)
 	var hid: StringName = GameState.get_selected_hero().id
-	if boss_name.contains("Warden"):
+	if boss_name.contains("Tôn Giả") or boss_name.contains("Sword Saint"):
+		bkey = "sword_saint"; sub = "Chương II • Huyền Tịch — Boss"; acc = Color(0.133, 0.827, 0.933)
+		quote = "\"Mười năm thủ kiếm, đổi lại một chữ phản đồ...\""
+	elif boss_name.contains("Yêu Hồ") or boss_name.contains("Bone Fox"):
+		bkey = "bone_fox"; sub = "Chương I • Bỉ Ngạn Lâm — Boss"; acc = Color(0.545, 0.361, 0.965)
+		quote = "\"Đừng chạm vào mộ của người...\""
+	elif boss_name.contains("Tế Tự") or boss_name.contains("Tomb Priest"):
+		bkey = "tomb_priest"; sub = "Chương III • Cổ Ấn Mộ — Boss"; acc = Color(0.961, 0.620, 0.043)
+		quote = "\"Ngươi mở phong ấn, tức là hủy cả cõi này!\""
+	elif boss_name.contains("Xích Lôi") or boss_name.contains("Crimson Thunder"):
+		bkey = "crimson_thunder"; sub = "Chương IV • Huyết Nguyệt Đỉnh — Boss"; acc = Color(0.937, 0.267, 0.267)
+		quote = "\"Thiên đạo không dung, ta tự lập đạo!\""
+	elif boss_name.contains("Warden"):
 		bkey = "iron_warden"; sub = "Cai Ngục Sắt — Boss Tầng 5"; acc = Color(0.95, 0.34, 0.4)
 		quote = "\"Con trai... Lớp giáp này không còn biết đến tình phụ tử!\"" if hid == &"iron_paladin" else "\"Ta khóa linh hồn nơi đây để không ai đánh thức tầng đáy!\""
 	elif boss_name.contains("Malakor") or boss_name.contains("Archlich"):

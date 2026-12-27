@@ -2,6 +2,7 @@ class_name HallWorld
 extends Node2D
 
 signal nearby_zone_changed(zone_id: StringName, prompt_text: String)
+signal zone_clicked(zone_id: StringName)
 signal gate_entered
 
 const _Prog := preload("res://scripts/data/progression_service.gd")
@@ -10,18 +11,20 @@ const _Cache := preload("res://scripts/vfx/procedural_sprite_cache.gd")
 
 const HALL_BOUNDS := _Renderer.HALL_BOUNDS
 const GATE_POS := Vector2(240, 108)
-const HEROES_POS := Vector2(92, 158)
+const HEROES_POS := Vector2(92, 134)
 const HERO_PLAQUE_POS := _Renderer.HERO_PLAQUE_POS
-const SHOP_POS := Vector2(342, 194)
+const SUMMON_POS := Vector2(126, 192)
+const SHOP_POS := Vector2(352, 138)
+const FORGE_POS := Vector2(340, 198)
 const PLAYER_RADIUS: float = 11.0
 const SOLID_RECTS: Array[Rect2] = [
-	Rect2(0, 0, 198, 128),      # North-left stone wall & pillars
-	Rect2(282, 0, 22, 128),     # Right portal pillar beside stairs
-	Rect2(304, 0, 176, 208),    # North-right wall, merchant, wooden shop counter & weapon rack
-	Rect2(0, 128, 32, 142),     # Far-left stone wall edge
-	Rect2(448, 208, 32, 62),    # Far-right lower stone wall edge
+	Rect2(0, 0, 192, 118),      # North-left stone wall & hero dais back edge
+	Rect2(288, 0, 26, 118),     # Right portal pillar beside stairs
+	Rect2(314, 0, 166, 142),    # North-right wall, merchant & wooden shop deck/counter
+	Rect2(318, 176, 162, 94),   # Lower-right forge wing (weapon rack, anvil, dwarf, furnace)
+	Rect2(100, 174, 48, 42),    # Summon card altar (MỞ THẺ)
+	Rect2(0, 118, 24, 152),     # Far-left stone wall edge
 ]
-const INTERACT_RADIUS: float = 48.0
 const WALK_SPEED: float = 96.0
 
 var joystick: FloatingJoystick = null
@@ -78,9 +81,9 @@ func _setup_pedestal_heroes() -> void:
 		var ped: Vector2 = _Renderer.PEDESTAL_COORDS.get(hid, HEROES_POS)
 		var spr := AnimatedSprite2D.new()
 		spr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-		var psc: float = 0.32 if ResourceLoader.exists("res://assets/sprites/chibi/hero_%s_sheet.png" % String(hid)) else 0.9
+		var psc: float = 0.29 if ResourceLoader.exists("res://assets/sprites/chibi/hero_%s_sheet.png" % String(hid)) else 0.85
 		spr.scale = Vector2(psc, psc)
-		spr.position = ped - Vector2(0, 16); spr.z_index = 2
+		spr.position = ped - Vector2(0, 14.5); spr.z_index = 2
 		var sf: SpriteFrames = _Cache.get_hero_frames(String(hid))
 		spr.sprite_frames = sf
 		if sf != null: spr.play(&"idle")
@@ -90,7 +93,7 @@ func _setup_pedestal_heroes() -> void:
 func _setup_player_sprite() -> void:
 	_player_sprite = AnimatedSprite2D.new()
 	_player_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	_player_sprite.scale = Vector2(0.42, 0.42); _player_sprite.z_index = 5
+	_player_sprite.scale = Vector2(0.44, 0.44); _player_sprite.z_index = 5
 	add_child(_player_sprite)
 
 
@@ -98,7 +101,7 @@ func sync_active_hero() -> void:
 	var hid: StringName = GameState.get_selected_hero().id
 	if _player_sprite != null and _loaded_hero_id != hid:
 		_loaded_hero_id = hid
-		var sc: float = 0.42 if ResourceLoader.exists("res://assets/sprites/chibi/hero_%s_sheet.png" % String(hid)) else 1.15
+		var sc: float = 0.44 if ResourceLoader.exists("res://assets/sprites/chibi/hero_%s_sheet.png" % String(hid)) else 1.15
 		_player_sprite.scale = Vector2(sc, sc)
 		var sf: SpriteFrames = _Cache.get_hero_frames(String(hid))
 		_player_sprite.sprite_frames = sf
@@ -170,7 +173,7 @@ func _process(delta: float) -> void:
 			_player_sprite.play(&"idle")
 
 	if _player_sprite != null:
-		_player_sprite.position = _player_pos + Vector2(0, -21)
+		_player_sprite.position = _player_pos + Vector2(0, -22)
 		_player_sprite.flip_h = _facing_left
 
 	_update_proximity()
@@ -197,20 +200,57 @@ func _update_proximity() -> void:
 		_gate_lock = true
 		gate_entered.emit()
 		return
+
+	var candidates := [
+		[&"gate", "VÀO CỔNG", GATE_POS + Vector2(0, 16), 46.0],
+		[&"heroes", "CHỌN TƯỚNG", HEROES_POS + Vector2(18, 12), 58.0],
+		[&"summon", "MỞ THẺ", SUMMON_POS, 58.0],
+		[&"shop", "MỞ SHOP", SHOP_POS, 54.0],
+		[&"forge", "LÒ RÈN", FORGE_POS, 76.0],
+	]
 	var next_zone: StringName = &""
 	var prompt: String = ""
-	if _player_pos.distance_to(GATE_POS + Vector2(0, 16)) <= 46.0:
-		next_zone = &"gate"
-		prompt = "VÀO CỔNG"
-	elif _player_pos.distance_to(HEROES_POS + Vector2(20, 10)) <= 64.0:
-		next_zone = &"heroes"
-		prompt = "CHỌN TƯỚNG"
-	elif _player_pos.distance_to(SHOP_POS) <= 68.0:
-		next_zone = &"shop"
-		prompt = "MỞ SHOP"
+	var best_d: float = 9999.0
+	for c in candidates:
+		var d: float = _player_pos.distance_to(c[2] as Vector2)
+		if d <= float(c[3]) and d < best_d:
+			best_d = d
+			next_zone = c[0] as StringName
+			prompt = String(c[1])
+
 	if next_zone != _current_zone:
 		_current_zone = next_zone
 		nearby_zone_changed.emit(next_zone, prompt)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not move_enabled:
+		return
+	var click_pos := Vector2.ZERO
+	var is_press := false
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
+			click_pos = get_local_mouse_position()
+			is_press = true
+	elif event is InputEventScreenTouch:
+		var st := event as InputEventScreenTouch
+		if st.pressed:
+			click_pos = get_viewport().get_canvas_transform().affine_inverse() * st.position
+			is_press = true
+	if not is_press or click_pos.y < 38.0 or click_pos.distance_to(Vector2(44.0, 224.0)) < 36.0:
+		return
+	var zones := [
+		[&"gate", Rect2(190, 42, 100, 74)],
+		[&"heroes", Rect2(34, 56, 118, 96)],
+		[&"summon", Rect2(88, 150, 76, 68)],
+		[&"shop", Rect2(328, 56, 134, 90)],
+		[&"forge", Rect2(314, 146, 162, 108)],
+	]
+	for z in zones:
+		if (z[1] as Rect2).has_point(click_pos):
+			zone_clicked.emit(z[0] as StringName)
+			return
 
 
 func _draw() -> void:

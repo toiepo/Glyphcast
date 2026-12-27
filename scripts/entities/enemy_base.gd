@@ -4,6 +4,7 @@ extends CharacterBody2D
 signal enemy_died(enemy: EnemyBase)
 
 const _Helper := preload("res://scripts/entities/enemy_combat_helper.gd")
+const _SideBg := preload("res://scripts/combat/side_scroller_bg_drawer.gd")
 const _SHEET_SPECS := {
 	EnemyData.Archetype.SWARMER: ["res://assets/sprites/sheets/enemy_goblin_sheet.png", 24, 24, 0.8], EnemyData.Archetype.SHIELDER: ["res://assets/sprites/sheets/enemy_shielder_sheet.png", 28, 32, 0.8],
 	EnemyData.Archetype.SNIPER: ["res://assets/sprites/sheets/enemy_sniper_sheet.png", 24, 24, 0.8], EnemyData.Archetype.BOMBER: ["res://assets/sprites/sheets/enemy_bomber_sheet.png", 24, 24, 0.8],
@@ -25,7 +26,7 @@ var arena_bounds: Rect2 = Rect2(10, 32, 460, 228)
 var max_hp: float = 28.0; var hp: float = 28.0; var is_dead: bool = false; var vulnerable_2x_timer: float = 0.0
 var _flash_timer: float = 0.0; var _attack_cd: float = 0.0; var _melee_windup_timer: float = -1.0
 var _sniper_charge: float = 0.0; var _sniper_aiming: bool = false; var _bomber_fuse: float = -1.0
-var _knockback_vel: Vector2 = Vector2.ZERO; var _sprite: AnimatedSprite2D = null; var _flash_mat: ShaderMaterial = null
+var _knockback_vel: Vector2 = Vector2.ZERO; var _vy: float = 0.0; var _sprite: AnimatedSprite2D = null; var _flash_mat: ShaderMaterial = null
 var _bob_time: float = 0.0; var _base_scale: float = 0.23; var _attack_anim_timer: float = 0.0; var _using_chibi_sheet: bool = false
 
 func setup(p_data: EnemyData, hp_mult: float, pos: Vector2, p_proj: Node2D, p_vfx: Node2D) -> void:
@@ -66,6 +67,9 @@ func _ensure_sprite() -> void:
 		var sf := SpriteSheetBuilder.build_frames(String(spec[0]), int(spec[1]), int(spec[2]), {"walk": [0, 4, 7.0, true]})
 		_sprite.sprite_frames = sf; _base_scale = float(spec[3]); _sprite.scale = Vector2(_base_scale, _base_scale)
 		if sf != null: _sprite.play(&"walk")
+
+func is_flying() -> bool:
+	return self is BossArchlich or self is BossTombPriest or self is EnemyHexWeaver or self is TrainingDummy or (data != null and data.archetype == EnemyData.Archetype.BOSS_ARCHLICH)
 
 func get_hit_radius() -> float: return maxf(data.box_size.x, data.box_size.y) * 0.5 if data != null else 8.0
 func has_active_shield() -> bool: return data != null and data.has_front_shield and not status.shield_broken
@@ -127,16 +131,34 @@ func _physics_process(delta: float) -> void:
 		elif is_windup_charging() and not is_attack_animating(): _sprite.modulate = Color(1.0, 0.78, 0.52) if (int(Time.get_ticks_msec() / 90) % 2 == 0) else Color(1.0, 0.95, 0.82)
 		else: _sprite.modulate = Color.WHITE
 	if _flash_mat != null: _flash_mat.set_shader_parameter("flash_amount", 1.0 if _flash_timer > 0.0 else 0.0)
-	global_position = Vector2(clampf(global_position.x, arena_bounds.position.x + 8.0, arena_bounds.end.x - 8.0), clampf(global_position.y, arena_bounds.position.y + 8.0, arena_bounds.end.y - 8.0))
+	var clamp_y_max: float = _SideBg.GROUND_Y - get_hit_radius()
+	if not is_flying():
+		var on_plat: bool = false
+		var prev_foot: float = global_position.y + get_hit_radius()
+		for plat in _SideBg.PLATFORMS:
+			if global_position.x >= plat.position.x and global_position.x <= plat.end.x and prev_foot <= plat.position.y + 5.0 and prev_foot + maxf(0.0, _vy * delta) >= plat.position.y - 2.0 and _vy >= 0.0:
+				global_position.y = plat.position.y - get_hit_radius()
+				_vy = 0.0
+				on_plat = true
+				break
+		if not on_plat:
+			if global_position.y < clamp_y_max:
+				_vy = minf(420.0, _vy + 680.0 * delta)
+				global_position.y = minf(clamp_y_max, global_position.y + _vy * delta)
+				if global_position.y >= clamp_y_max: _vy = 0.0
+			else:
+				_vy = 0.0
+	global_position = Vector2(clampf(global_position.x, arena_bounds.position.x + 8.0, arena_bounds.end.x - 8.0), clampf(global_position.y, arena_bounds.position.y + 8.0, clamp_y_max))
 	queue_redraw()
 
 func _tick_ai(delta: float, player: PlayerEntity, speed_mult: float) -> void:
 	var to_p: Vector2 = player.global_position - global_position
 	var dist: float = to_p.length()
-	var dir: Vector2 = to_p.normalized() if dist > 0.1 else Vector2.DOWN
+	var dir: Vector2 = to_p.normalized() if dist > 0.1 else Vector2.LEFT
+	var walk_dir: Vector2 = Vector2(signf(to_p.x) if absf(to_p.x) > 1.0 else -1.0, 0.0) if not is_flying() else dir
 	var can_move: bool = not status.is_rooted()
 	if data.archetype == EnemyData.Archetype.SNIPER: _tick_sniper(delta, dir, dist, speed_mult, can_move); return
-	if data.archetype == EnemyData.Archetype.BOMBER: _tick_bomber(delta, player, dir, dist, speed_mult, can_move); return
+	if data.archetype == EnemyData.Archetype.BOMBER: _tick_bomber(delta, player, walk_dir, dist, speed_mult, can_move); return
 	if _melee_windup_timer >= 0.0:
 		_melee_windup_timer -= delta
 		if _melee_windup_timer <= 0.0:
@@ -147,7 +169,7 @@ func _tick_ai(delta: float, player: PlayerEntity, speed_mult: float) -> void:
 					player.take_damage(data.contact_damage, self); _attack_cd = 1.0
 		return
 	if dist > get_hit_radius() + player.hit_radius - 2.0:
-		if can_move: _Helper.move_steered(self, dir, data.move_speed * speed_mult * delta)
+		if can_move: _Helper.move_steered(self, walk_dir, data.move_speed * speed_mult * delta)
 	elif _attack_cd <= 0.0:
 		_melee_windup_timer = 0.24
 

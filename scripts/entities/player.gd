@@ -8,8 +8,15 @@ signal damaged(amount: float)
 const _Stats := preload("res://scripts/entities/player_stats_helper.gd")
 const _Atk := preload("res://scripts/entities/player_attack_helper.gd")
 const _Scheduler := preload("res://scripts/combat/combat_sync_scheduler.gd")
+const _SideBg := preload("res://scripts/combat/side_scroller_bg_drawer.gd")
+
 const MAX_MANA: float = 100.0
 const BASE_MANA_ON_HIT: float = 2.5
+const GRAVITY: float = 680.0
+const JUMP_VEL: float = -278.0
+const DOUBLE_JUMP_VEL: float = -248.0
+const MAX_FALL_SPEED: float = 420.0
+const FOOT_OFFSET: float = 8.0
 
 var arena_bounds := Rect2(10, 32, 460, 228)
 var joystick: FloatingJoystick = null; var projectiles_parent: Node2D = null; var vfx_parent: Node2D = null
@@ -17,6 +24,10 @@ var sync_scheduler: _Scheduler = null; var controller: Node = null
 var combat_active: bool = true; var attack_held: bool = false; var _last_facing := Vector2.RIGHT
 var max_hp := 100.0; var hp := 100.0; var max_mana := MAX_MANA; var mana := MAX_MANA
 var hit_radius := 8.0; var parry_radius := 28.0
+var is_grounded: bool = false; var jumps_left: int = 2
+var _vy: float = 0.0; var _coyote_timer: float = 0.0; var _drop_through_timer: float = 0.0
+var _jump_key_was_down: bool = false; var _joy_up_was_down: bool = false
+var _squash_x: float = 1.0; var _squash_y: float = 1.0
 var _attack_timer := 0.0; var _auto_combo_count := 0; var _invuln_timer := 0.0; var _parry_timer := 0.0
 var _parry_mana_gain := 25.0; var _oath_dr_timer := 0.0; var _oath_dr_pct := 0.0; var _haste_timer := 0.0
 var _speed_buff_timer := 0.0; var _speed_buff_mult := 1.0; var _flash_timer := 0.0; var _orbit_angle := 0.0
@@ -76,24 +87,40 @@ func _refresh_stats_keep_ratio() -> void:
 
 func play_attack_anim(duration: float = 0.28) -> void:
 	_attack_anim_timer = maxf(0.18, duration)
-	if _cast_anim_timer > 0.0:
-		return
+	if _cast_anim_timer > 0.0: return
 	if _sprite != null and _sprite.sprite_frames != null and _sprite.sprite_frames.has_animation(&"attack"):
-		_sprite.frame = 0
-		_sprite.play(&"attack")
+		_sprite.frame = 0; _sprite.play(&"attack")
 
 func play_cast_anim(duration: float = 0.34) -> void:
 	_cast_anim_timer = maxf(0.28, duration)
 	if _sprite != null and _sprite.sprite_frames != null:
 		var anim_name: StringName = &"cast" if _sprite.sprite_frames.has_animation(&"cast") else &"attack"
 		if _sprite.sprite_frames.has_animation(anim_name):
-			_sprite.frame = 0
-			_sprite.play(anim_name)
+			_sprite.frame = 0; _sprite.play(anim_name)
+
+func try_jump() -> bool:
+	if _is_dead or not combat_active: return false
+	var down_held: bool = Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN)
+	if down_held and is_grounded and global_position.y < _SideBg.GROUND_Y - 12.0:
+		_drop_through_timer = 0.24; is_grounded = false; _vy = 40.0; return true
+	if is_grounded or _coyote_timer > 0.0:
+		_vy = JUMP_VEL; is_grounded = false; _coyote_timer = 0.0; jumps_left = 1
+		_squash_x = 0.88; _squash_y = 1.14
+		if vfx_parent != null: BoxVfx.spawn_ring(vfx_parent, global_position + Vector2(0, FOOT_OFFSET), 12.0, Color(0.85, 0.90, 1.0), 0.16)
+		return true
+	if jumps_left > 0:
+		_vy = DOUBLE_JUMP_VEL; jumps_left -= 1; _squash_x = 0.86; _squash_y = 1.16
+		if vfx_parent != null: BoxVfx.spawn_ring(vfx_parent, global_position + Vector2(0, FOOT_OFFSET), 16.0, Color(0.45, 0.92, 1.0), 0.2)
+		return true
+	return false
 
 func reset_player(start_pos: Vector2) -> void:
 	var hero: HeroData = GameState.get_selected_hero()
-	global_position = SkillExecutorHelpers.resolve_dash_dest(controller, start_pos, self)
+	var safe_y: float = minf(start_pos.y, _SideBg.GROUND_Y - FOOT_OFFSET)
+	global_position = SkillExecutorHelpers.resolve_dash_dest(controller, Vector2(start_pos.x, safe_y), self)
 	max_hp = _Stats.compute_max_hp(hero); hp = max_hp; mana = MAX_MANA
+	_vy = 0.0; is_grounded = (global_position.y >= _SideBg.GROUND_Y - FOOT_OFFSET - 1.0); jumps_left = 2
+	_coyote_timer = 0.0; _drop_through_timer = 0.0; _squash_x = 1.0; _squash_y = 1.0
 	_attack_timer = 0.0; _auto_combo_count = 0; _invuln_timer = 0.0; _parry_timer = 0.0; _parry_mana_gain = 25.0
 	_oath_dr_timer = 0.0; _oath_dr_pct = 0.0; _haste_timer = 0.0; _speed_buff_timer = 0.0; _speed_buff_mult = 1.0
 	_flash_timer = 0.0; _attack_anim_timer = 0.0; _cast_anim_timer = 0.0
@@ -104,44 +131,62 @@ func _physics_process(delta: float) -> void:
 	if _is_dead or not combat_active: return
 	_orbit_angle += delta * 2.8
 	_invuln_timer = maxf(0.0, _invuln_timer - delta); _parry_timer = maxf(0.0, _parry_timer - delta)
-	_oath_dr_timer = maxf(0.0, _oath_dr_timer - delta)
-	if _oath_dr_timer <= 0.0: _oath_dr_pct = 0.0
+	_oath_dr_timer = maxf(0.0, _oath_dr_timer - delta); if _oath_dr_timer <= 0.0: _oath_dr_pct = 0.0
 	_haste_timer = maxf(0.0, _haste_timer - delta); _speed_buff_timer = maxf(0.0, _speed_buff_timer - delta)
 	if _speed_buff_timer <= 0.0: _speed_buff_mult = 1.0
 	_flash_timer = maxf(0.0, _flash_timer - delta); _attack_anim_timer = maxf(0.0, _attack_anim_timer - delta)
-	_cast_anim_timer = maxf(0.0, _cast_anim_timer - delta)
+	_cast_anim_timer = maxf(0.0, _cast_anim_timer - delta); _drop_through_timer = maxf(0.0, _drop_through_timer - delta)
+	if is_grounded: _coyote_timer = 0.11
+	else: _coyote_timer = maxf(0.0, _coyote_timer - delta)
+
 	var hero: HeroData = GameState.get_selected_hero()
 	mana = minf(max_mana, mana + _Stats.compute_mana_regen(hero) * delta)
-	var dir: Vector2 = _Stats.read_move_vector(joystick)
+	var move_vec: Vector2 = _Stats.read_move_vector(joystick)
+	var move_x: float = move_vec.x
+	if Input.is_key_pressed(KEY_LEFT): move_x = -1.0
+	elif Input.is_key_pressed(KEY_RIGHT): move_x = 1.0
+
+	var jump_key: bool = Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP) or Input.is_key_pressed(KEY_K)
+	var joy_up: bool = (joystick != null and joystick.move_vector.y < -0.72)
+	if (jump_key and not _jump_key_was_down) or (joy_up and not _joy_up_was_down):
+		try_jump()
+	_jump_key_was_down = jump_key; _joy_up_was_down = joy_up
+
 	_idle_time += delta
-	if dir.length() > 0.1: _last_facing = dir.normalized(); _bob_time += delta * 11.0
+	if absf(move_x) > 0.1: _last_facing = Vector2(signf(move_x), 0.0); _bob_time += delta * 11.0
 	else: _bob_time = 0.0
+
+	var prev_y: float = global_position.y
+	var was_grounded: bool = is_grounded
+	_vy = minf(MAX_FALL_SPEED, _vy + GRAVITY * delta)
+	var next_x: float = clampf(global_position.x + move_x * _Stats.compute_move_speed(hero) * _speed_buff_mult * delta, arena_bounds.position.x + 10.0, arena_bounds.end.x - 10.0)
+	var next_y: float = maxf(arena_bounds.position.y + 8.0, prev_y + _vy * delta)
+	is_grounded = false
+	if _vy >= 0.0 and _drop_through_timer <= 0.0:
+		for plat in _SideBg.PLATFORMS:
+			if next_x >= plat.position.x - 4.0 and next_x <= plat.end.x + 4.0:
+				if prev_y + FOOT_OFFSET <= plat.position.y + 4.0 and next_y + FOOT_OFFSET >= plat.position.y:
+					next_y = plat.position.y - FOOT_OFFSET; _vy = 0.0; is_grounded = true; break
+	if next_y + FOOT_OFFSET >= _SideBg.GROUND_Y:
+		next_y = _SideBg.GROUND_Y - FOOT_OFFSET; _vy = 0.0; is_grounded = true
+	if is_grounded:
+		jumps_left = 2
+		if not was_grounded: _squash_x = 1.14; _squash_y = 0.88
+	global_position = SkillExecutorHelpers.resolve_dash_dest(controller, Vector2(next_x, next_y), self)
+
+	_squash_x = lerpf(_squash_x, 1.0, minf(1.0, delta * 12.0)); _squash_y = lerpf(_squash_y, 1.0, minf(1.0, delta * 12.0))
 	if _sprite != null:
 		_sprite.flip_h = (_last_facing.x < -0.1)
 		var bs: float = _base_sprite_scale
-		if _using_chibi_sheet:
-			_sprite.scale = Vector2(bs, bs); _sprite.rotation = 0.0; _sprite.position.y = -7.5
-		elif _attack_anim_timer > 0.0 or _cast_anim_timer > 0.0:
-			_sprite.scale = Vector2(bs * 1.12, bs * 0.92); _sprite.rotation = 0.08 * (-1.0 if _sprite.flip_h else 1.0); _sprite.position.y = -6.0
-		elif dir.length() > 0.1:
-			var hop: float = absf(sin(_bob_time))
-			_sprite.scale = Vector2(bs * (0.96 + hop * 0.08), bs * (1.04 - hop * 0.08)); _sprite.rotation = 0.07 * sin(_bob_time); _sprite.position.y = -6.0 - hop * 2.4
-		else:
-			var br: float = sin(_idle_time * 3.2)
-			_sprite.scale = Vector2(bs * (1.0 - br * 0.025), bs * (1.0 + br * 0.03)); _sprite.rotation = 0.0; _sprite.position.y = -6.0
+		_sprite.scale = Vector2(bs * _squash_x, bs * _squash_y); _sprite.rotation = 0.0
+		_sprite.position.y = -7.5 if _using_chibi_sheet else -6.0
 		if _sprite.sprite_frames != null:
 			var want: StringName = &"idle"
-			if _cast_anim_timer > 0.0:
-				want = &"cast" if _sprite.sprite_frames.has_animation(&"cast") else &"attack"
-			elif _attack_anim_timer > 0.0:
-				want = &"attack"
-			elif dir.length() > 0.1:
-				want = &"walk"
-			if _sprite.sprite_frames.has_animation(want) and _sprite.animation != want:
-				_sprite.play(want)
+			if _cast_anim_timer > 0.0: want = &"cast" if _sprite.sprite_frames.has_animation(&"cast") else &"attack"
+			elif _attack_anim_timer > 0.0: want = &"attack"
+			elif absf(move_x) > 0.1 and is_grounded: want = &"walk"
+			if _sprite.sprite_frames.has_animation(want) and _sprite.animation != want: _sprite.play(want)
 	if _flash_mat != null: _flash_mat.set_shader_parameter("flash_amount", 1.0 if _flash_timer > 0.0 else 0.0)
-	velocity = dir * _Stats.compute_move_speed(hero) * _speed_buff_mult
-	move_and_slide(); global_position = SkillExecutorHelpers.resolve_dash_dest(controller, global_position, self)
 	_update_auto_attack(delta); EventBus.player_stats_changed.emit(hp, max_hp, mana, max_mana); queue_redraw()
 
 func _update_auto_attack(delta: float) -> void:
@@ -161,12 +206,18 @@ func _update_auto_attack(delta: float) -> void:
 		)
 	else: _Atk.fire_auto_attack(self, _locked_target, c_idx)
 
+func _get_shadow_surface_y() -> float:
+	var best_y: float = _SideBg.GROUND_Y
+	for plat in _SideBg.PLATFORMS:
+		if global_position.x >= plat.position.x and global_position.x <= plat.end.x and plat.position.y >= global_position.y + FOOT_OFFSET - 2.0:
+			best_y = minf(best_y, plat.position.y)
+	return best_y
+
 func _on_auto_hit() -> void: add_mana(BASE_MANA_ON_HIT + float(GameState.perk_mods.get("mana_on_hit_bonus", 0.0)))
 func activate_parry_window(duration: float, radius: float = 28.0, mana_gain: float = 25.0) -> void: _parry_timer = maxf(_parry_timer, duration); parry_radius = radius; _parry_mana_gain = mana_gain; queue_redraw()
 func activate_oath_buff(duration: float, dr_pct: float) -> void: _oath_dr_timer = maxf(_oath_dr_timer, duration); _oath_dr_pct = maxf(_oath_dr_pct, dr_pct); queue_redraw()
 func activate_speed_buff(duration: float, mult: float) -> void: _speed_buff_timer = maxf(_speed_buff_timer, duration); _speed_buff_mult = maxf(_speed_buff_mult, mult)
-func trigger_frost_haste(duration: float) -> void:
-	if GameState.get_selected_hero().id == &"frost_stalker": _haste_timer = maxf(_haste_timer, duration)
+func trigger_frost_haste(duration: float) -> void: if GameState.get_selected_hero().id == &"frost_stalker": _haste_timer = maxf(_haste_timer, duration)
 func grant_dash_invuln(duration: float) -> void: _invuln_timer = maxf(_invuln_timer, duration)
 func get_last_facing() -> Vector2: return _last_facing.normalized() if _last_facing.length() > 0.05 else Vector2.RIGHT
 func is_parrying() -> bool: return _parry_timer > 0.0
@@ -212,10 +263,12 @@ func take_damage(amount: float, source_node: Node2D = null) -> void:
 		_is_dead = true; died.emit()
 
 func _draw() -> void:
-	draw_arc(Vector2.ZERO, _Atk.get_auto_range(GameState.get_selected_hero().id), 0.0, TAU, 36, Color(0.3, 0.88, 0.82, 0.12), 1.0)
+	draw_arc(Vector2.ZERO, _Atk.get_auto_range(GameState.get_selected_hero().id), 0.0, TAU, 36, Color(0.3, 0.88, 0.82, 0.10), 1.0)
 	if _locked_target != null and is_instance_valid(_locked_target) and not _locked_target.is_dead:
 		draw_rect(Rect2(_locked_target.global_position - global_position - Vector2(9, 9), Vector2(18, 18)), Color(0.3, 0.9, 0.85, 0.55), false, 1.0)
-	draw_circle(Vector2(0, 7), 7.5, Color(0.0, 0.0, 0.0, 0.35))
+	var sh_dist: float = maxf(0.0, _get_shadow_surface_y() - global_position.y - FOOT_OFFSET)
+	var sh_scale: float = clampf(1.0 - sh_dist / 120.0, 0.35, 1.0)
+	draw_circle(Vector2(0, FOOT_OFFSET + sh_dist), 8.5 * sh_scale, Color(0.0, 0.0, 0.0, 0.36 * sh_scale))
 	if _sprite == null or _sprite.sprite_frames == null:
 		var hero: HeroData = GameState.get_selected_hero()
 		draw_rect(Rect2(Vector2(-8, -8), Vector2(16, 16)), Color(0.06, 0.05, 0.09, 1.0)); draw_rect(Rect2(Vector2(-7, -7), Vector2(14, 14)), Color.WHITE if _flash_timer > 0.0 else hero.body_color)

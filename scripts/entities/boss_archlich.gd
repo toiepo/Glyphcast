@@ -15,6 +15,10 @@ var _p3_done: bool = false
 
 func setup(p_data: EnemyData, hp_mult: float, pos: Vector2, p_proj: Node2D, p_vfx: Node2D) -> void:
 	super.setup(p_data, hp_mult, pos, p_proj, p_vfx)
+	if _sprite != null and _using_chibi_sheet:
+		_base_scale = 0.58
+		_sprite.scale = Vector2(_base_scale, _base_scale)
+		_sprite.position.y = -18.0
 	EventBus.boss_hp_changed.emit(p_data.display_name, hp, max_hp, true)
 
 
@@ -38,9 +42,9 @@ func _tick_ai(delta: float, player: PlayerEntity, speed_mult: float) -> void:
 			BoxVfx.spawn_ring(vfx_parent, global_position, 72.0, Color(1.0, 0.3, 0.45), 0.35)
 			BoxVfx.spawn_text(vfx_parent, global_position + Vector2(0, -30), "CUỒNG NỘ!", Color(1.0, 0.35, 0.45), 9)
 
-	# Giữ khoảng cách lơ lửng phía trên trong vùng an toàn Rect2(170, 74, 140, 56)
+	# Lơ lửng uy nghi phía trên bên phải màn hình dưới mặt trăng vỡ
 	if not status.is_rooted():
-		var target_pos := Vector2(arena_bounds.get_center().x + sin(Time.get_ticks_msec() * 0.001) * 58.0, arena_bounds.position.y + 68.0)
+		var target_pos := Vector2(368.0 + sin(Time.get_ticks_msec() * 0.001) * 44.0, 108.0 + cos(Time.get_ticks_msec() * 0.0015) * 14.0)
 		var to_t: Vector2 = target_pos - global_position
 		if to_t.length() > 4.0:
 			_BossHelper.move_steered(self, to_t.normalized(), data.move_speed * speed_mult * delta)
@@ -73,6 +77,9 @@ func _fire_dark_fan(player: PlayerEntity) -> void:
 
 func _fire_ring_burst() -> void:
 	trigger_attack_anim(0.42)
+	var player := get_tree().get_first_node_in_group("player") as Node2D if is_inside_tree() else null
+	if vfx_parent != null and player != null and is_instance_valid(player):
+		BoxVfx.spawn_light_pillar(vfx_parent, player.global_position.x, _SideBg.GROUND_Y, 36.0, Color(0.68, 0.36, 1.0), 0.55)
 	if projectiles_parent == null:
 		return
 	for i in range(8):

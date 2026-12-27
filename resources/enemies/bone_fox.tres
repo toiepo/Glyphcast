@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="EnemyData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/enemy_data.gd" id="1_enemy"]
+
+[resource]
+script = ExtResource("1_enemy")
+id = &"bone_fox"
+display_name = "Bạch Cốt Yêu Hồ"
+archetype = 5
+box_size = Vector2(38, 30)
+body_color = Color(0.84, 0.80, 0.94, 1)
+accent_color = Color(0.545, 0.361, 0.965, 1)
+max_hp = 340.0
+move_speed = 68.0
+contact_damage = 16.0
+gold_reward = 110
+has_front_shield = false
+is_boss = true
